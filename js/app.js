@@ -116,6 +116,10 @@ function sheet(){const k=ui.sheet;if(!k)return'';const p=who(ui.sid||ui.id);let 
 // ---------- draw
 const NAV=[['today','Today'],['soon','Calendar'],['people','People'],['ideas','Ideas'],['settings','Settings']];
 let wide=false,lastPg='';
+// Names never split mid-word: any word too wide for its space makes the whole name a little smaller instead.
+function fitNames(){const l=[...app.querySelectorAll('.tk b,.ht strong,.huge')];l.forEach(e=>e.style.fontSize='');
+  l.map(e=>[e,e.clientWidth,e.scrollWidth,parseFloat(getComputedStyle(e).fontSize)]).forEach(([e,w,sw,f])=>{if(w&&sw>w)e.style.fontSize=Math.max(9,Math.floor(f*w/sw*9.8)/10)+'px'})}
+document.fonts?.ready.then(fitNames);document.fonts?.addEventListener?.('loadingdone',fitNames);
 function draw(){
   STAMPS=S.stamps||{};if(ui.g&&!S.groups.includes(ui.g))ui.g='';
   bid=0;const a=document.activeElement,aid=a&&app.contains(a)?a.id:'',ss=a&&a.selectionStart!=null&&a.type!=='date'?[a.selectionStart,a.selectionEnd]:null,m=$('.main'),d=$('.detail'),l=$('.lst'),st=m?m.scrollTop:0,sd=d?d.scrollTop:0,sl=l?l.scrollTop:0;
@@ -128,6 +132,7 @@ function draw(){
   if(ui.pg==='door')app.innerHTML=door(dueNow().length,S.people.filter(p=>p.photo).concat(S.people.filter(p=>!p.photo)).slice(0,3),S.people.length)+over;
   else if(ui.pg==='pro')app.innerHTML=`<div class="main pr"><div>${btn('go','‹ Back','txt','data-p="door"')}</div><div class="pro">${sym('work')}<h2 class="huge">Not built yet</h2><p>This side will have its own people, groups and reminders, kept apart from friends.</p></div></div>`+over;
   else app.innerHTML=`<nav class="nav" aria-label="Pages">${NAV.map(n=>`<button data-a="go" data-p="${n[0]}" ${ui.pg===n[0]?'aria-current="page"':''}>${icon(n[0])}<span>${n[1]}</span></button>`).join('')}</nav><div class="main pg-${ui.pg}">${body}</div>${over}`;
+  fitNames();
   if($('#sort'))$('#sort').value=ui.sort;
   const key=ui.pg+(wide?'':ui.id||'');$('.main').scrollTop=key===lastPg?st:0;lastPg=key;if($('.detail'))$('.detail').scrollTop=sd;if($('.lst'))$('.lst').scrollTop=sl;
   if(ui.sheet&&!(aid&&$('.sheet #'+aid)))((ui.sheet!=='snooze'&&$('.sheet input:not([type=checkbox]),.sheet textarea,.sheet select'))||$('.sheet .btn')).focus({preventScroll:true});
@@ -207,7 +212,7 @@ app.addEventListener('submit',e=>{e.preventDefault();const k=e.target.dataset.k,
    unsync:()=>{Sync.stop();note('Syncing is off on this device')},
    del:()=>act(`${p.name} removed`,()=>{S.people=S.people.filter(q=>q!==p);ui.id=null})}[k];
   go&&go();draw()});
-addEventListener('resize',()=>{if((innerWidth>=820)!==wide)draw()});
+addEventListener('resize',()=>{if((innerWidth>=820)!==wide)draw();else fitNames()});
 // The rest of the app calls this when another device changed something, or a new day began
 function refresh(){S=Store.state();undo=null;if(!who(ui.id))ui.id=null;if(ui.sel)ui.sel=ui.sel.filter(who);if($('#sp')||ui.sheet)ui.stale=true;else draw()}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)return;if(Store.roll())refresh();Sync.run()});
