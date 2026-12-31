@@ -62,11 +62,11 @@ function soon(){const N=ui.days||35,tn=S.people.map(p=>[p,turns(p,N)]),bb=bds(N)
  return head('Calendar')+o+`</div><div class="row more">${btn('more','Show 4 more weeks','sec')}</div>`}
 function list(){let a=S.people.filter(p=>(!ui.g||p.groups.includes(ui.g))&&(p.name+' '+(p.city||'')).toLowerCase().includes(ui.q.toLowerCase()));
   a.sort({due:(x,y)=>(active(x)?x.due:999)-(active(y)?y.due:999),old:(x,y)=>x.last-y.last,name:(x,y)=>x.name.localeCompare(y.name),close:(x,y)=>(y.close?1:0)-(x.close?1:0)||x.name.localeCompare(y.name),city:(x,y)=>(x.city||'~').localeCompare(y.city||'~')||x.name.localeCompare(y.name)}[ui.sort]);
-  return`${a.length?'<p class="key">A full tag means you spoke recently. It empties as time goes by.</p>':''}<div class="ppl">${a.map(p=>`<button data-a="${ui.sel?'pick':'open'}" data-id="${p.id}" class="${ui.sel?.includes(p.id)?'pk':''} ${ui.id===p.id?'cur':''}" ${ui.sel?`aria-pressed="${ui.sel.includes(p.id)}"`:''}>${tag(p,ago(p),lvl(p))}</button>`).join('')||`<p class="mut">${S.people.length?'Nobody matches. Try another name or group.':'Nobody here yet. Tap Add to paste in some names.'}</p>`}</div>`}
+  return`${a.length?'<p class="key">A full tag means you spoke recently. It empties as time goes by.</p>':''}<div class="ppl">${a.map(p=>`<button data-a="${ui.sel?'pick':'open'}" data-id="${p.id}" class="${ui.sel?.includes(p.id)?'pk':''} ${ui.id===p.id?'cur':''}" ${ui.sel?`aria-pressed="${ui.sel.includes(p.id)}"`:''}>${tag(p,ago(p),lvl(p))}</button>`).join('')||`<p class="mut">${S.people.length?(ui.g&&!members(ui.g).length?'Nobody’s in this group yet. Tap Edit group to choose who.':'Nobody matches. Try another name or group.'):'Nobody here yet. Tap Add to paste in some names.'}</p>`}</div>`}
 function people(){const r=S.rem[ui.g];
   return head('People',btn('sheet','Add','pri','data-k="add"'))+`<div class="tools"><input id="q" type="search" placeholder="Search names or cities" aria-label="Search people" value="${esc(ui.q)}"><label class="sel">Sort <select id="sort"><option value="due">Next due</option><option value="old">Haven’t spoken in a while</option><option value="name">Name</option><option value="close">Close friends first</option><option value="city">City</option></select></label></div>
-  <div class="chips">${['',...S.groups].map(g=>`<button class="chip" data-a="group" data-g="${esc(g)}" aria-pressed="${ui.g===g}">${esc(g||'Everyone')} <small>${g?members(g).length:S.people.length}</small></button>`).join('')}${btn('sheet','New group','txt','data-k="group"')}</div>
-  ${ui.g?`<div class="gr"><span>${r&&r.on?`Reach out to everyone here: ${r.every<0?'just once':rh(r.every).toLowerCase()}`:'No group reminder yet'}</span>${btn('sheet',r&&r.on?'Change':'Remind me about this group','sec','data-k="rem"')}</div>`:''}
+  <div class="chips">${['',...S.groups].map(g=>`<button class="chip" data-a="group" data-g="${esc(g)}" aria-pressed="${ui.g===g}">${esc(g||'Everyone')} <small>${g?members(g).length:S.people.length}</small></button>`).join('')}${btn('sheet','+ New group','sec','data-k="group"')}</div>
+  ${ui.g?`<div class="gr"><span>${r&&r.on?`Reach out to everyone here: ${r.every<0?'just once':rh(r.every).toLowerCase()}`:'No group reminder yet'}</span>${`<div class="row">${btn('sheet','Edit group','sec','data-k="gedit"')}${btn('sheet',r&&r.on?'Change reminder':'Remind me','sec','data-k="rem"')}</div>`}</div>`:''}
   <div class="row">${ui.sel?`<span>${ui.sel.length} selected</span>${btn('sheet','Set rhythm','sec','data-k="bulk"')}${btn('sheet','Add to group','sec','data-k="bulkg"')}${btn('selx','Cancel','txt')}`:btn('selon','Select several','txt')}</div><div id="list">${list()}</div>`}
 function person(p){if(!p)return'<p class="mut pick">Choose someone to see their page.</p>';
   const steps=[['Reached out',p.last>=-60],['Waiting',p.wait!=null],['Replied',p.log[0]?.t==='Replied'],['Plan made',p.plan!=null],['Caught up',p.log[0]?.t==='Caught up']];
@@ -98,7 +98,8 @@ function sheet(){const k=ui.sheet;if(!k)return'';const p=who(ui.sid||ui.id);let 
   if(k==='often'){t=`Seeing ${esc(p.name)} often`;ok='Pause reminders';b=`<p>No reminders until this date. They restart by themselves after it.</p><label>Until<input type="date" id="fd" name="d" required min="${iso(1)}" value="${iso(90)}"></label>`}
   if(k==='custom'){t='Custom rhythm';b=`<label>Every how many days?<input type="number" id="fe" name="n" min="1" max="1000" required value="${p.every||10}"></label>`}
   if(k==='plan'){t=`Plan with ${esc(p.name)}`;b=`<label>When?<input type="date" id="fd" name="d" required min="${iso(0)}" value="${iso(5)}"></label>`}
-  if(k==='group'){t='New group';b='<label>Name<input id="fn" name="n" required placeholder="Netball, old housemates"></label>'}
+  if(k==='group'||k==='gedit'){const g=k==='gedit'?ui.g:'',i=S.groups.indexOf(g);t=g?`Edit ${esc(g)}`:'New group';b=`<label>Name<input id="fn" name="n" required maxlength="30" placeholder="Netball, old housemates" value="${esc(g)}"></label>${S.people.length?`<fieldset class="mem"><legend>Who’s in it?</legend>${S.people.length>8?'<input id="mq" type="search" placeholder="Find a name" aria-label="Find a name">':''}<div class="mls">${[...S.people].sort((a,b)=>b.groups.includes(g)-a.groups.includes(g)||a.name.localeCompare(b.name)).map(p=>`<label class="tog" data-n="${esc(p.name.toLowerCase())}"><input type="checkbox" name="m" id="m-${p.id}" value="${p.id}" ${p.groups.includes(g)?'checked':''}>${ph(p)}<span>${esc(p.name)}</span></label>`).join('')}</div></fieldset>`:''}${g?`<div class="row">${i>0?btn('gup','Move earlier in the list','txt','type="button"'):''}${btn('gdel','Delete group','txt','type="button"')}</div>`:''}`}
+  if(k==='stamp'){const now=STAMPS[ckey(p.city)]||'',opt=(v,l,pic)=>`<label><input type="radio" name="s" id="st-${v||'own'}" value="${v}" ${now===v?'checked':''}><span>${mstamp(p.city,'',pic)}${l}</span></label>`;t=`${esc(p.city)} stamp`;b=`<p>Everyone in ${esc(p.city)} gets the same stamp.</p><fieldset class="sp st"><legend class="vh">Picture</legend>${drawn(p.city)?opt('',esc(p.city),'own'):''}${Object.entries(SCENES).map(([v,s])=>opt(!drawn(p.city)&&v===sceneFor(p.city)?'':v,s[0],v)).join('')}${now.startsWith('data:')?opt(now,'Your photo',now):''}</fieldset><label class="btn sec">Use a photo instead<input type="file" accept="image/*" class="vh" id="sphoto"></label>`}
   if(k==='rem'){const r=S.rem[ui.g];t=`Reach out to everyone in ${esc(ui.g)}`;b=`<p>You’ll get one checklist with ${members(ui.g).length} people on it.</p><label>How often${rsel('fe',r?.every||28,1)}</label>`}
   if(k==='idea'){t='New idea';b=`<label>What?<input id="ft" name="t" required placeholder="Picnic at the park"></label><label>Type<input id="fk" name="k" placeholder="Food, outdoors, long distance"></label><label>For a person or group<select id="fg" name="g"><option value="">Anyone</option>${[...S.groups,...S.people.map(p=>p.name)].map(g=>`<option>${esc(g)}</option>`).join('')}</select></label>${symPick()}`}
   if(k==='bulk'){t=`Rhythm for ${ui.sel.length} people`;b=`<label>How often${rsel('fe')}</label>`}
@@ -111,6 +112,7 @@ function sheet(){const k=ui.sheet;if(!k)return'';const p=who(ui.sid||ui.id);let 
 const NAV=[['today','Today'],['soon','Calendar'],['people','People'],['ideas','Ideas'],['settings','Settings']];
 let wide=false,lastPg='';
 function draw(){
+  STAMPS=S.stamps||{};if(ui.g&&!S.groups.includes(ui.g))ui.g='';
   bid=0;const a=document.activeElement,aid=a&&app.contains(a)?a.id:'',ss=a&&a.selectionStart!=null&&a.type!=='date'?[a.selectionStart,a.selectionEnd]:null,m=$('.main'),d=$('.detail'),l=$('.lst'),st=m?m.scrollTop:0,sd=d?d.scrollTop:0,sl=l?l.scrollTop:0;
   wide=innerWidth>=820;app.className=wide?'wide':'slim';
   let body='';const pp=ui.pg==='people',p=who(ui.id);
@@ -146,7 +148,9 @@ const A={
  tg:e=>{const p=who(e.id),on=p.groups.includes(e.g);act(on?`Removed from ${e.g}`:`Added to ${e.g}`,()=>p.groups=on?p.groups.filter(g=>g!==e.g):[...p.groups,e.g])},
  oftx:e=>{const p=who(e.id);act('Reminders are back on',()=>{p.often=null;p.last=Math.max(p.last,-1);p.due=place(p.every||28,p)})},
  group:e=>{ui.g=e.g;draw()},ik:e=>{ui.ik=e.g;draw()},selon:()=>{ui.sel=[];draw()},selx:()=>{ui.sel=null;draw()},pick:e=>{ui.sel=ui.sel.includes(e.id)?ui.sel.filter(i=>i!==e.id):[...ui.sel,e.id];draw()},
- sheet:e=>{if((e.k==='bulk'||e.k==='bulkg')&&!ui.sel.length)return;ui.sid=null;ui.sheet=e.k;draw()},close:()=>{ui.sheet=null;ui.stale=false;draw()},
+ sheet:e=>{if((e.k==='bulk'||e.k==='bulkg')&&!ui.sel.length)return;ui.sid=e.id||null;ui.sheet=e.k;draw()},close:()=>{ui.sheet=null;ui.stale=false;draw()},
+ gup:()=>{const i=S.groups.indexOf(ui.g);act('Moved',()=>S.groups.splice(i-1,0,...S.groups.splice(i,1)))},
+ gdel:()=>{const g=ui.g;ui.sheet=null;ui.g='';act(`${g} deleted. Everyone in it is still here`,()=>{S.groups=S.groups.filter(x=>x!==g);S.people.forEach(p=>p.groups=p.groups.filter(x=>x!==g));delete S.rem[g]})},
  idone:e=>{const i=S.ideas.find(i=>i.id===e.id);act(i.done?'Back in your ideas':'Nice one',()=>i.done=!i.done)},idel:e=>act('Idea removed',()=>S.ideas=S.ideas.filter(i=>i.id!==e.id)),
  quiet:e=>{const i=+e.i,q=S.set.quiet;if(!q.includes(i)&&q.length>5)return;act('Rest days updated',()=>S.set.quiet=q.includes(i)?q.filter(d=>d!==i):[...q,i])},
  low:()=>S.low?act('Back to normal',()=>{for(const id in S.low){const p=who(id);if(p&&p.due===S.low[id][1])p.due=S.low[id][0]}S.low=null}):act('Low energy week started',()=>{const o={};S.people.filter(p=>active(p)&&p.due<7).sort((a,b)=>a.due-b.due).forEach(p=>{const was=p.due;p.due=place(Math.max(was,0)+7,p);o[p.id]=[was,p.due]});S.low=o}),
@@ -157,7 +161,8 @@ const A={
  backup:()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([Store.dump()],{type:'application/json'}));a.download='long-time-'+iso(0)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;if(b.classList.contains('scrim')&&e.target!==b)return;A[b.dataset.a]?.({...b.dataset,i:b.dataset.i})});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&ui.sheet)A.close();if(e.key==='Tab'&&ui.sheet){const l=[...$('.sheet').querySelectorAll('button,input,select,textarea')],i=l.indexOf(document.activeElement);if(e.shiftKey&&i<=0){e.preventDefault();l.at(-1).focus()}else if(!e.shiftKey&&i===l.length-1){e.preventDefault();l[0].focus()}}});
-app.addEventListener('input',e=>{if(e.target.id==='q'){ui.q=e.target.value;$('#list').innerHTML=list()}});
+function shrink(file,w,h,done){const im=new Image(),u=URL.createObjectURL(file);im.onload=()=>{const c=document.createElement('canvas'),k=Math.min(im.width/w,im.height/h);c.width=w;c.height=h;c.getContext('2d').drawImage(im,(im.width-w*k)/2,(im.height-h*k)/2,w*k,h*k,0,0,w,h);URL.revokeObjectURL(u);done(c.toDataURL('image/jpeg',.8))};im.onerror=()=>{ui.sheet=null;note('That photo couldn’t be opened. Try a JPEG or PNG.')};im.src=u}
+app.addEventListener('input',e=>{if(e.target.id==='mq'){const q=e.target.value.toLowerCase();app.querySelectorAll('.mls label').forEach(l=>l.hidden=!l.dataset.n.includes(q))}if(e.target.id==='q'){ui.q=e.target.value;$('#list').innerHTML=list()}});
 app.addEventListener('change',e=>{const t=e.target,v=t.value;
   if(t.id==='sort'){ui.sort=v;$('#list').innerHTML=list()}
   if(t.id==='every'){const p=who(t.dataset.id);if(v==='c'){ui.sheet='custom';ui.sid=p.id;return draw()}act('Rhythm updated',()=>setEvery(p,+v))}
@@ -166,7 +171,8 @@ app.addEventListener('change',e=>{const t=e.target,v=t.value;
   if(t.id==='nud')act('Saved',()=>who(t.dataset.id).quietly=!t.checked);
   if(t.id==='restore'&&t.files[0])t.files[0].text().then(x=>{const old=JSON.stringify(S);S=Store.restore(x);save();undo_=old;snap('Copy restored');draw()}).catch(()=>note('That file isn’t a copy from this app.'));
   if(t.id==='warn'&&+v>0){S.set.warn=+v;save();draw()}if(t.id==='nudge'){S.set.nudge=+v;save()}
-  if(t.id==='photo'&&t.files[0]){const id=t.dataset.id,im=new Image(),u=URL.createObjectURL(t.files[0]);im.onload=()=>{const c=document.createElement('canvas'),s=Math.min(im.width,im.height);c.width=c.height=300;c.getContext('2d').drawImage(im,(im.width-s)/2,(im.height-s)/2,s,s,0,0,300,300);URL.revokeObjectURL(u);act('Photo added',()=>who(id).photo=c.toDataURL('image/jpeg',.8))};im.onerror=()=>note('That photo couldn’t be opened. Try a JPEG or PNG.');im.src=u}});
+  if(t.id==='photo'&&t.files[0]){const id=t.dataset.id;shrink(t.files[0],300,300,x=>act('Photo added',()=>who(id).photo=x))}
+  if(t.id==='sphoto'&&t.files[0]){const c=ckey(who(ui.sid||ui.id).city);shrink(t.files[0],150,184,x=>{ui.sheet=null;act('Stamp changed',()=>S.stamps[c]=x)})}});
 function setEvery(p,n){p.every=n;if(n&&!paused(p))p.due=place(Math.max(0,p.last+n),p)}
 app.addEventListener('submit',e=>{e.preventDefault();const k=e.target.dataset.k,d=new FormData(e.target),v=n=>(d.get(n)||'').toString().trim(),p=who(ui.sid||ui.id);ui.sheet=null;
   const go={
@@ -177,7 +183,9 @@ app.addEventListener('submit',e=>{e.preventDefault();const k=e.target.dataset.k,
    often:()=>v('d')&&act(`Paused until ${fmt(num(v('d')))}`,()=>{p.often=num(v('d'));p.due=p.often+(p.every||28)}),
    custom:()=>+v('n')>0&&act('Rhythm updated',()=>setEvery(p,Math.round(+v('n')))),
    plan:()=>v('d')&&act('Plan saved',()=>{p.plan=num(v('d'));p.wait=null;p.log.unshift({d:0,t:'Made a plan'})}),
-   group:()=>{const g=v('n');if(g&&!S.groups.includes(g))act(`${g} added`,()=>{S.groups.push(g);ui.g=g})},
+   group:()=>{const g=v('n');if(!g)return;if(S.groups.some(x=>x.toLowerCase()===g.toLowerCase()))return note(`You already have a group called ${g}.`);act(`${g} added`,()=>{S.groups.push(g);ui.g=g;const m=d.getAll('m');S.people.forEach(p=>{if(m.includes(p.id))p.groups=[...p.groups,g]})})},
+   gedit:()=>{const old=ui.g,g=v('n');if(!g)return;if(S.groups.some(x=>x!==old&&x.toLowerCase()===g.toLowerCase()))return note(`You already have a group called ${g}.`);act('Group saved',()=>{const m=d.getAll('m');S.groups=S.groups.map(x=>x===old?g:x);S.people.forEach(p=>{const r=p.groups.filter(x=>x!==old);p.groups=m.includes(p.id)?[...r,g]:r});S.ideas.forEach(i=>{if(i.tag===old)i.tag=g});if(g!==old&&S.rem[old]){S.rem[g]=S.rem[old];delete S.rem[old]}ui.g=g})},
+   stamp:()=>{const c=ckey(p.city),s=v('s');act('Stamp changed',()=>{if(s)S.stamps[c]=s;else delete S.stamps[c]})},
    rem:()=>act('Group reminder saved',()=>{const n=+v('every');S.rem[ui.g]={every:n,start:0,done:S.rem[ui.g]?.on?S.rem[ui.g].done:[],on:!!n}}),
    idea:()=>v('t')&&act('Idea saved',()=>S.ideas.unshift({id:Date.now().toString(36)+uid().slice(0,4),s:v('s'),t:v('t'),k:v('k'),tag:v('g')})),
    bulk:()=>act('Rhythm updated',()=>{ui.sel.map(who).forEach(q=>setEvery(q,+v('every')));ui.sel=null}),

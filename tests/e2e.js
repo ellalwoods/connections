@@ -43,6 +43,13 @@ const lit=s=>`'${String(s).replace(/'/g,"''")}'`;
   const C=await device(390,800);await C.enter();await go(C,'settings');await C.evaluate(()=>Sync.start(Sync.make()));await idle(C);ok('a different key sees nothing',(await st(C)).people.length===0);
   // group, ideas, low week, backup
   await go(A,'people');await A.fill('#q','');await A.click('[data-a=selon]');for(let i=0;i<3;i++)await A.locator('.ppl button').nth(i).click();await A.click('[data-k=bulkg]');await A.check('.sheet [value=Exchange]');await save(A);await A.click('.chip[data-g=Exchange]');await A.click('[data-k=rem]');await A.selectOption('#fe','-1');await save(A);await go(A,'today');ok('group box shows',await A.locator('.ckr').count()===3);await A.click('.ckr >> nth=0');ok('ticking counts',/1 of 3/.test(await A.textContent('.cnt')));await A.click('[data-a=closegrp]');ok('one-off group finishes',await A.locator('.gp').count()===0);
+  await go(A,'people');await A.click('[data-k=group]');await A.fill('#fn','Netball');await A.fill('#mq','kit');await A.click('.mls label:visible');await save(A);ok('new group with people',(await who(A,'Kit')).groups.join()==='Netball');
+  await A.click('[data-k=gedit]');await A.fill('#fn','Exchange');await save(A);ok('two groups can’t share a name',(await st(A)).groups.includes('Netball'));
+  await A.click('[data-k=gedit]');await A.fill('#fn','Thursday netball');await A.click('.mls label >> nth=1');await save(A);S=await st(A);ok('rename keeps people, and adds one',S.people.filter(p=>p.groups.includes('Thursday netball')).length===2&&!S.groups.includes('Netball'));
+  await A.click('[data-k=gedit]');await A.click('[data-a=gdel]');S=await st(A);ok('delete group keeps the people',S.people.length===32&&!S.groups.includes('Thursday netball')&&S.people.every(p=>!p.groups.includes('Thursday netball')));
+  await A.fill('#q','kit');await A.click('.ppl button');await A.click('button.stb');await A.click('.st label:has(#st-beach)');await save(A);ok('stamp picture chosen',(await st(A)).stamps.paris==='beach');
+  await A.click('button.stb');await A.setInputFiles('#sphoto',path.join(ROOT,'icons/icon-512.png'));await A.waitForFunction(()=>/^data:image/.test(Store.state().stamps.paris));await idle(A);await B.evaluate(()=>Sync.run());await idle(B);ok('stamp photo reaches laptop',/^data:image/.test((await st(B)).stamps.paris));
+  await A.click('[data-a=back]');await A.fill('#q','');
   await go(A,'ideas');await A.click('[data-k=idea]');await A.fill('#ft','Dumplings');await A.fill('#fk','Food');await save(A);ok('idea saved',await A.locator('.idea').count()===1);
   await go(A,'soon');ok('every day listed',await A.locator('.day').count()===35);
   await go(A,'settings');await A.click('.sec [data-a=low]');ok('low week on',!!(await st(A)).low);

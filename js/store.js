@@ -16,7 +16,7 @@ const Store=(()=>{
   const split=S=>{const o={};
     for(const p of S.people){const{photo,...r}=p;o['p:'+p.id]=r;if(photo)o['f:'+p.id]=photo}
     for(const i of S.ideas)o['i:'+i.id]=i;
-    o['x:groups']=S.groups;o['x:rem']=S.rem;o['x:set']=S.set;o['x:low']=S.low;return o};
+    o['x:groups']=S.groups;o['x:rem']=S.rem;o['x:set']=S.set;o['x:low']=S.low;o['x:stamps']=S.stamps;return o};
   const text=o=>Object.fromEntries(Object.entries(o).map(([k,v])=>[k,JSON.stringify(v)]));
   const tx=(s,f)=>{if(!db)return;try{f(db.transaction(s,'readwrite').objectStore(s))}catch(e){console.warn('Could not save',e)}};
   const put=(id,r)=>{recs.set(id,r);tx('recs',s=>s.put(r,id))};
@@ -25,7 +25,7 @@ const Store=(()=>{
     q.onsuccess=()=>{db=q.result;const c=db.transaction('recs').objectStore('recs').openCursor();c.onerror=()=>done();c.onsuccess=()=>{const r=c.result;if(!r)return done();recs.set(r.key,r.value);r.continue()}};
     navigator.storage?.persist?.().catch(()=>{})});
   O.meta={get:k=>new Promise(r=>{if(!db)return r();const q=db.transaction('meta').objectStore('meta').get(k);q.onsuccess=()=>r(q.result);q.onerror=()=>r()}),set:(k,v)=>tx('meta',s=>v===undefined?s.delete(k):s.put(v,k))};
-  O.state=()=>{const S={people:[],groups:[...GROUPS],rem:{},ideas:[],set:{...SET},low:null},photo={};
+  O.state=()=>{const S={people:[],groups:[...GROUPS],rem:{},ideas:[],set:{...SET},low:null,stamps:{}},photo={};
     for(const[id,r]of recs){if(r.v==null)continue;const v=shift(id,structuredClone(r.v),r.day-O.today),k=id.slice(2);
       if(id[0]==='p')S.people.push(v);else if(id[0]==='f')photo[k]=v;else if(id[0]==='i')S.ideas.push(v);else if(k==='set')S.set={...SET,...v};else S[k]=v}
     for(const p of S.people){if(photo[p.id])p.photo=photo[p.id];if(p.often!=null&&p.often<0){p.last=Math.max(p.last,p.often);p.often=null}}
