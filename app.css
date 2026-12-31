@@ -86,3 +86,6 @@ dl{display:grid;grid-template-columns:78px 1fr;gap:10px;margin:0;align-items:bas
 .ppl>.mut{grid-column:1/-1}
 .pk1{display:grid;grid-template-columns:84px 1fr;gap:16px;align-items:center}.pk1[hidden]{display:none}.pk1 .btn.sec{display:inline-flex}.pk1 p{margin-top:4px;font-size:15px}.tapp{cursor:pointer}.mem .chips{margin:0 0 8px;gap:2px 18px}
 .sheet textarea[rows="2"]{min-height:0;height:76px}
+.ngr{display:grid;grid-template-columns:1fr auto;gap:8px;margin-top:5px}
+/* keyboard open: the form fills the space above it, and its buttons scroll with it instead of covering boxes */
+.kb .scrim{inset:auto 0;top:var(--vt);height:var(--vh);align-items:flex-end}.kb .sheet{max-height:calc(100% - 8px)}.kb .sheet .end{position:static}

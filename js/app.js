@@ -92,7 +92,7 @@ const rsel=(id,v=28,once)=>`<select id="${id}" name="every">${(once?[[-1,'Just o
 const gck=(on=[])=>`<div class="chips">${S.groups.map((g,i)=>`<label class="tog"><input type="checkbox" name="g" id="g${i}" value="${esc(g)}" ${on.includes(g)?'checked':''}> ${esc(g)}</label>`).join('')}</div>`;
 let pend='';
 const picker=p=>`<div class="pk1" id="pk1"><span id="ppic">${ph(p)}</span><div><label class="btn sec"><span id="plab">${p.photo?'Change photo':'Add a photo'}</span><input type="file" accept="image/*" class="vh" id="pphoto"></label><p class="mut" id="pmsg">${p.photo?'':'Until then they get a drawing.'}</p></div></div>`;
-const newg='<label>Or start a new group<input id="ng" name="ng" maxlength="30" placeholder="Netball, old housemates"></label>';
+const newg='<label for="ng">New group</label><div class="ngr"><input id="ng" name="ng" maxlength="30" placeholder="Type a group name" autocomplete="off" enterkeyhint="done"><button class="btn sec" type="button" data-a="ngadd">Add group</button></div>';
 // adds a group typed into a form, unless there's already one with that name, and gives back its name
 const addGroup=n=>{if(!n)return'';const had=S.groups.find(x=>x.toLowerCase()===n.toLowerCase());if(!had)S.groups.push(n);return had||n};
 function sheet(){const k=ui.sheet;if(!k)return'';const p=who(ui.sid||ui.id);let t='',b='',ok='Save';
@@ -154,6 +154,7 @@ const A={
  oftx:e=>{const p=who(e.id);act('Reminders are back on',()=>{p.often=null;p.last=Math.max(p.last,-1);p.due=place(p.every||28,p)})},
  group:e=>{ui.g=e.g;draw()},ik:e=>{ui.ik=e.g;draw()},selon:()=>{ui.sel=[];draw()},selx:()=>{ui.sel=null;draw()},pick:e=>{ui.sel=ui.sel.includes(e.id)?ui.sel.filter(i=>i!==e.id):[...ui.sel,e.id];draw()},
  sheet:e=>{if((e.k==='bulk'||e.k==='bulkg')&&!ui.sel.length)return;ui.sid=e.id||null;ui.sheet=e.k;pend='';draw()},close:()=>{ui.sheet=null;ui.stale=false;draw()},
+ ngadd:()=>{const i=$('#ng'),n=i.value.trim();if(!n)return i.focus();const c=i.closest('fieldset').querySelector('.chips'),had=[...c.querySelectorAll('input')].find(x=>x.value.toLowerCase()===n.toLowerCase());if(had)had.checked=true;else c.insertAdjacentHTML('beforeend',`<label class="tog"><input type="checkbox" name="g" value="${esc(n)}" checked> ${esc(n)}</label>`);i.value='';i.focus();c.scrollIntoView({block:'nearest'})},
  gup:()=>{const i=S.groups.indexOf(ui.g);act('Moved',()=>S.groups.splice(i-1,0,...S.groups.splice(i,1)))},
  gdel:()=>{const g=ui.g;ui.sheet=null;ui.g='';act(`${g} deleted. Everyone in it is still here`,()=>{S.groups=S.groups.filter(x=>x!==g);S.people.forEach(p=>p.groups=p.groups.filter(x=>x!==g));delete S.rem[g]})},
  idone:e=>{const i=S.ideas.find(i=>i.id===e.id);act(i.done?'Back in your ideas':'Nice one',()=>i.done=!i.done)},idel:e=>act('Idea removed',()=>S.ideas=S.ideas.filter(i=>i.id!==e.id)),
@@ -165,7 +166,13 @@ const A={
  syncnow:()=>Sync.run(),
  backup:()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([Store.dump()],{type:'application/json'}));a.download='long-time-'+iso(0)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;if(b.classList.contains('scrim')&&e.target!==b)return;A[b.dataset.a]?.({...b.dataset,i:b.dataset.i})});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&ui.sheet)A.close();if(e.key==='Tab'&&ui.sheet){const l=[...$('.sheet').querySelectorAll('button,input,select,textarea')],i=l.indexOf(document.activeElement);if(e.shiftKey&&i<=0){e.preventDefault();l.at(-1).focus()}else if(!e.shiftKey&&i===l.length-1){e.preventDefault();l[0].focus()}}});
+// On a phone the keyboard slides over the page without resizing it, so fit the open form into the part you can still see.
+const vv=window.visualViewport;
+function fit(){const r=document.documentElement,kb=!!vv&&vv.height*vv.scale<r.clientHeight-120;r.classList.toggle('kb',kb);if(kb){r.style.setProperty('--vt',vv.pageTop+'px');r.style.setProperty('--vh',vv.height+'px');see()}}
+function see(){const f=document.activeElement;if(f&&f.closest?.('.sheet')&&f.matches('input,textarea,select'))requestAnimationFrame(()=>f.scrollIntoView({block:'center'}))}
+if(vv){vv.addEventListener('resize',fit);vv.addEventListener('scroll',()=>{if(document.documentElement.classList.contains('kb'))document.documentElement.style.setProperty('--vt',vv.pageTop+'px')})}
+document.addEventListener('focusin',()=>{if(document.documentElement.classList.contains('kb'))see()});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='ng'){e.preventDefault();return A.ngadd()}if(e.key==='Escape'&&ui.sheet)A.close();if(e.key==='Tab'&&ui.sheet){const l=[...$('.sheet').querySelectorAll('button,input,select,textarea')],i=l.indexOf(document.activeElement);if(e.shiftKey&&i<=0){e.preventDefault();l.at(-1).focus()}else if(!e.shiftKey&&i===l.length-1){e.preventDefault();l[0].focus()}}});
 function shrink(file,w,h,done,fail){const im=new Image(),u=URL.createObjectURL(file);im.onload=()=>{const c=document.createElement('canvas'),k=Math.min(im.width/w,im.height/h);c.width=w;c.height=h;c.getContext('2d').drawImage(im,(im.width-w*k)/2,(im.height-h*k)/2,w*k,h*k,0,0,w,h);URL.revokeObjectURL(u);done(c.toDataURL('image/jpeg',.8))};im.onerror=()=>{if(fail)return fail();ui.sheet=null;note('That photo couldn’t be opened. Try a JPEG or PNG.')};im.src=u}
 app.addEventListener('input',e=>{if(e.target.id==='fn'&&e.target.tagName==='TEXTAREA')$('#pk1').hidden=e.target.value.trim().includes('\n');if(e.target.id==='mq'){const q=e.target.value.toLowerCase();app.querySelectorAll('.mls label').forEach(l=>l.hidden=!l.dataset.n.includes(q))}if(e.target.id==='q'){ui.q=e.target.value;$('#list').innerHTML=list()}});
 app.addEventListener('change',e=>{const t=e.target,v=t.value;
@@ -183,8 +190,8 @@ function setEvery(p,n){p.every=n;if(n&&!paused(p))p.due=place(Math.max(0,p.last+
 app.addEventListener('submit',e=>{e.preventDefault();const k=e.target.dataset.k,d=new FormData(e.target),v=n=>(d.get(n)||'').toString().trim(),p=who(ui.sid||ui.id);ui.sheet=null;
   const go={
    snooze:()=>v('d')&&act(`${p.name} moved to ${fmt(num(v('d')),'short')}`,()=>p.due=num(v('d'))),
-   add:()=>{const n=v('n').split('\n').map(s=>s.trim()).filter(Boolean);if(!n.length)return;act(n.length>1?`${n.length} friends added`:`${n[0]} added`,()=>{const ng=addGroup(v('ng')),gs=[...new Set([...d.getAll('g'),ng])].filter(Boolean);n.forEach((m,i)=>{const ev=+v('every');S.people.push({id:uid(),name:m,city:v('c'),groups:gs,...(n.length===1&&pend?{photo:pend}:{}),every:ev,last:0,due:ev?place(Math.max(1,Math.round(ev*(i+1)/n.length))):0,hooks:[],log:[{d:0,t:'Added'}]})})})},
-   edit:()=>v('n')&&act('Saved',()=>{p.name=v('n');p.city=v('c');p.bday=v('b')?v('b').slice(5):'';const ng=addGroup(v('ng'));p.groups=[...new Set([...d.getAll('g'),ng])].filter(Boolean);if(pend)p.photo=pend}),
+   add:()=>{const n=v('n').split('\n').map(s=>s.trim()).filter(Boolean);if(!n.length)return;act(n.length>1?`${n.length} friends added`:`${n[0]} added`,()=>{const gs=[...new Set([...d.getAll('g'),v('ng')].map(addGroup))].filter(Boolean);n.forEach((m,i)=>{const ev=+v('every');S.people.push({id:uid(),name:m,city:v('c'),groups:gs,...(n.length===1&&pend?{photo:pend}:{}),every:ev,last:0,due:ev?place(Math.max(1,Math.round(ev*(i+1)/n.length))):0,hooks:[],log:[{d:0,t:'Added'}]})})})},
+   edit:()=>v('n')&&act('Saved',()=>{p.name=v('n');p.city=v('c');p.bday=v('b')?v('b').slice(5):'';p.groups=[...new Set([...d.getAll('g'),v('ng')].map(addGroup))].filter(Boolean);if(pend)p.photo=pend}),
    hook:()=>v('t')&&act('Saved',()=>p.hooks.unshift({t:v('t'),s:v('s'),d:v('w')===''?null:v('w')==='d'?(v('d')?num(v('d')):null):+v('w'),done:false})),
    often:()=>v('d')&&act(`Paused until ${fmt(num(v('d')))}`,()=>{p.often=num(v('d'));p.due=p.often+(p.every||28)}),
    custom:()=>+v('n')>0&&act('Rhythm updated',()=>setEvery(p,Math.round(+v('n')))),
