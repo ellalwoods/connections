@@ -26,20 +26,32 @@ const Store=(()=>{
     navigator.storage?.persist?.().catch(()=>{})});
   O.meta={get:k=>new Promise(r=>{if(!db)return r();const q=db.transaction('meta').objectStore('meta').get(k);q.onsuccess=()=>r(q.result);q.onerror=()=>r()}),set:(k,v)=>tx('meta',s=>v===undefined?s.delete(k):s.put(v,k))};
   O.state=()=>{const S={people:[],groups:[...GROUPS],rem:{},ideas:[],set:{...SET},low:null,stamps:{}},photo={};
-    for(const[id,r]of recs){if(r.v==null)continue;const v=shift(id,structuredClone(r.v),r.day-O.today),k=id.slice(2);
+    for(const[id,r]of recs){if(r.v==null||PRO.includes(id[0]))continue;const v=shift(id,structuredClone(r.v),r.day-O.today),k=id.slice(2);
       if(id[0]==='p')S.people.push(v);else if(id[0]==='f')photo[k]=v;else if(id[0]==='i')S.ideas.push(v);else if(k==='set')S.set={...SET,...v};else S[k]=v}
     for(const p of S.people){if(photo[p.id])p.photo=photo[p.id];if(p.often!=null&&p.often<0){p.last=Math.max(p.last,p.often);p.often=null}}
     S.ideas.sort((a,b)=>a.id<b.id?1:-1);snap=text(split(S));return S};
-  O.commit=S=>{const now=text(split(S));let n=0;
-    for(const id of new Set([...Object.keys(snap),...Object.keys(now)])){if(snap[id]===now[id])continue;n++;
+  const write=(old,now)=>{let n=0;
+    for(const id of new Set([...Object.keys(old),...Object.keys(now)])){if(old[id]===now[id])continue;n++;
       put(id,{m:Math.max(Date.now(),(recs.get(id)?.m||0)+1),day:O.today,v:now[id]===undefined?null:JSON.parse(now[id]),s:false})}
-    snap=now;if(n)O.onwrite()};
+    if(n)O.onwrite();return now};
+  O.commit=S=>{snap=write(snap,text(split(S)))};
+  // The professional side: c: contacts, h: their photos, a: applications, y: groups and settings. Never mixed with friends.
+  const PRO='chay',PSET={nudge:14,warn:2,lead:3,quiet:[0,6],sign:''};let psnap={};
+  function pshift(id,v,n){if(!n||v==null)return v;if(id[0]==='c'){for(const k of['last','due','wait','thanks'])add(v,k,n);if(v.plan)add(v.plan,'d',n);v.next.forEach(x=>add(x,'d',n));v.log.forEach(l=>add(l,'d',n))}if(id[0]==='a')add(v,'d',n);return v}
+  const psplit=P=>{const o={'y:groups':P.groups,'y:set':P.set};for(const c of P.people){const{photo,...r}=c;o['c:'+c.id]=r;if(photo)o['h:'+c.id]=photo}for(const a of P.apps)o['a:'+a.id]=a;return o};
+  O.pro={state(){const P={people:[],apps:[],groups:['Clerkship','Mentors','Alumni'],set:{...PSET}},photo={};
+    for(const[id,r]of recs){if(r.v==null||!PRO.includes(id[0]))continue;const v=pshift(id,structuredClone(r.v),r.day-O.today),k=id.slice(2);
+      if(id[0]==='c')P.people.push(v);else if(id[0]==='h')photo[k]=v;else if(id[0]==='a')P.apps.push(v);else if(k==='set')P.set={...PSET,...v};else if(k==='groups')P.groups=v}
+    for(const c of P.people)if(photo[c.id])c.photo=photo[c.id];psnap=text(psplit(P));return P},
+    commit(P){psnap=write(psnap,text(psplit(P)))}};
   // a record from another device: the newest change wins
   O.merge=(id,r)=>{const mine=recs.get(id);if(mine&&mine.m>=r.m)return false;put(id,{...r,s:true});return true};
   O.synced=(id,m)=>{const r=recs.get(id);if(r&&r.m===m)put(id,{...r,s:true})};
   O.unsync=()=>{for(const[id,r]of recs)if(r.s)put(id,{...r,s:false})};
   O.roll=()=>{const d=dayNow();if(d===O.today)return false;O.today=d;return true};
-  O.dump=()=>JSON.stringify({app:'love-you-long-time',day:O.today,S:O.state()});
+  O.dump=()=>JSON.stringify({app:'love-you-long-time',day:O.today,S:O.state(),P:O.pro.state()});
   O.restore=t=>{const f=JSON.parse(t),S=f.S;if(f.app!=='love-you-long-time'||!Array.isArray(S?.people)||!Array.isArray(S.ideas)||S.people.some(p=>!/^[\w-]+$/.test(p.id)||!Array.isArray(p.hooks)||!Array.isArray(p.log)||!Array.isArray(p.groups)))throw Error('not a backup');
-    const n=f.day-O.today;S.people.forEach(p=>shift('p',p,n));shift('x:rem',S.rem,n);shift('x:low',S.low,n);return S};
+    const n=f.day-O.today;S.people.forEach(p=>shift('p',p,n));shift('x:rem',S.rem,n);shift('x:low',S.low,n);
+    const P=f.P||null,okid=x=>/^[\w-]+$/.test(x.id);if(P){if(![P.people,P.apps,P.groups].every(Array.isArray)||!P.set||!P.people.every(c=>okid(c)&&[c.next,c.log,c.groups].every(Array.isArray))||!P.apps.every(okid))throw Error('not a backup');P.people.forEach(c=>pshift('c',c,n));P.apps.forEach(a=>pshift('a',a,n))}
+    return{S,P}};
   return O})();

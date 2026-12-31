@@ -7,7 +7,7 @@ const Sync=(()=>{
   const tidy=k=>String(k).toUpperCase().replace(/[^0-9A-Z]/g,'').replace(/O/g,'0').replace(/[IL]/g,'1');
   const set=s=>{state=s;O.onstatus()};
   O.make=()=>[...crypto.getRandomValues(new Uint8Array(25))].map(b=>AB[b&31]).join('').match(/.{5}/g).join('-');
-  O.status=()=>!CLOUD.url?'Syncing isn’t switched on yet.':!O.key?'Your friends are only on this device for now.':
+  O.status=()=>!CLOUD.url?'Syncing isn’t switched on yet.':!O.key?'Everything is only on this device for now.':
     state==='busy'?'Syncing…':state==='offline'?'Offline. Changes are saved here and will sync later.':state==='setup'?'The database isn’t set up yet. Changes are saved on this device.':state==='error'?'Couldn’t sync just now. Changes are saved here and it’ll try again.':
     at?`Up to date at ${new Intl.DateTimeFormat('en-AU',{hour:'numeric',minute:'2-digit'}).format(at)}.`:'Syncing is on.';
   async function derive(k){const base=await crypto.subtle.importKey('raw',enc.encode(k),'HKDF',false,['deriveKey','deriveBits']),h=i=>({name:'HKDF',hash:'SHA-256',salt:enc.encode('love-you-long-time'),info:enc.encode(i)});

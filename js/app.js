@@ -36,7 +36,7 @@ function place(n,p){ // spread out: quietest of the next few days, avoiding rest
   let best=n,b=99;for(let i=0;i<4;i++){const d=n+i;if(S.set.quiet.includes(DAY(d).getDay()))continue;const c=S.people.filter(p=>active(p)&&p.due===d).length+i*.4;if(c<b){b=c;best=d}}return best}
 const dueNow=()=>S.people.filter(p=>(active(p)&&p.due<=0)||(!paused(p)&&p.hooks.some(k=>!k.done&&k.d!=null&&k.d<=0))).sort((a,b)=>a.last-b.last);
 function snap(msg){undo=undo_;toast=msg;clearTimeout(tt);tt=setTimeout(()=>{toast='';const t=$('.toast');if(t)t.remove()},7000)}
-let undo_=null;const act=(msg,fn)=>{undo_=JSON.stringify(S);fn();save();snap(msg);draw()};
+let undo_=null,undoP=null;const act=(msg,fn)=>{undoP=null;undo_=JSON.stringify(S);fn();save();snap(msg);draw()};
 const btn=(a,t,c='',o='')=>`<button class="btn ${c}" data-a="${a}" ${o}>${t}</button>`;
 const acts=p=>`<div class="acts">${btn('done','Done','pri',`data-id="${p.id}"`)}${btn('snooze','Snooze','sec',`data-id="${p.id}"`)}${btn('skip','Skip','sec',`data-id="${p.id}"`)}</div>`;
 const waiting=()=>S.people.filter(p=>p.wait!=null&&S.set.nudge&&!p.quietly&&-p.wait>=S.set.nudge&&!p.nudged);
@@ -82,7 +82,7 @@ const meter=()=>{const n=load(),w=S.set.warn;return`<div class="meter ${n>w?'ove
 function ideas(){const k=[...new Set(S.ideas.map(i=>i.k))].filter(Boolean),a=S.ideas.filter(i=>!ui.ik||i.k===ui.ik);
   return head('Catch-up ideas',btn('sheet','Add','pri','data-k="idea"'))+`<div class="chips">${['',...k].map(c=>`<button class="chip" data-a="ik" data-g="${esc(c)}" aria-pressed="${ui.ik===c}">${esc(c||'All')}</button>`).join('')}</div><div class="idl">${a.map(i=>`<div class="idea ${i.done?'dn':''}">${hsym({s:i.s,t:i.t+' '+(i.k||'')})}<h2>${esc(i.t)}</h2><p>${esc(i.k||'')}${i.tag?`<span class="tag">${esc(i.tag)}</span>`:''}</p><div class="row">${btn('idone',i.done?'Do it again':'Did it','sec',`data-id="${i.id}"`)}${btn('idel','Remove','txt',`data-id="${i.id}"`)}</div></div>`).join('')}</div>`}
 function settings(){const s=S.set,W=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],k=Sync.key;
-  return head('Settings')+`<div class="sets"><section class="sec"><h2>Phone and laptop</h2><p id="sync">${esc(Sync.status())}</p>${k?`<div class="row">${btn('copykey','Copy my key','sec')}${btn('syncnow','Sync now','sec')}${btn('sheet','Stop syncing here','txt','data-k="unsync"')}</div><p class="mut">Paste this key on your other device to join them up. Keep a copy in your passwords app: without it, nobody can open your friends list, including you.</p>`:`<div class="row">${btn('newkey','Start syncing','pri')}${btn('sheet','I already have a key','sec','data-k="key"')}</div>`}</section>
+  return head('Settings')+`<div class="sets"><section class="sec"><h2>Phone and laptop</h2><p id="sync">${esc(Sync.status())}</p>${k?`<div class="row">${btn('copykey','Copy my key','sec')}${btn('syncnow','Sync now','sec')}${btn('sheet','Stop syncing here','txt','data-k="unsync"')}</div><p class="mut">Paste this key on your other device to join them up. Keep a copy in your passwords app: without it, nobody can open your lists, including you. It covers both friends and professional.</p>`:`<div class="row">${btn('newkey','Start syncing','pri')}${btn('sheet','I already have a key','sec','data-k="key"')}</div>`}</section>
   <section class="sec"><h2>Low energy week</h2><p>${S.low?'On. Regular reminders moved back a week. Birthdays stayed put.':'Moves regular reminders back a week. Birthdays stay put.'}</p>${btn('low',S.low?'End it early':'Start a low energy week',S.low?'sec':'pri')}</section>
   <section class="sec"><h2>Pace</h2>${meter()}<label class="sel">Warn me above <input type="number" id="warn" min="1" max="30" value="${s.warn}"> a week</label><p>Rest days</p><div class="chips">${W.map((d,i)=>`<button class="chip" data-a="quiet" data-i="${i}" aria-pressed="${s.quiet.includes(i)}">${d}</button>`).join('')}</div></section>
   <section class="sec"><h2>If they don’t reply</h2><label class="sel">Nudge me once <select id="nudge">${[[0,'never'],[3,'after 3 days'],[7,'after a week'],[14,'after 2 weeks']].map(n=>`<option value="${n[0]}" ${n[0]===s.nudge?'selected':''}>${n[1]}</option>`).join('')}</select></label></section>
@@ -117,20 +117,20 @@ function sheet(){const k=ui.sheet;if(!k)return'';const p=who(ui.sid||ui.id);let 
 const NAV=[['today','Today'],['soon','Calendar'],['people','People'],['ideas','Ideas'],['settings','Settings']];
 let wide=false,lastPg='';
 // Names never split mid-word: any word too wide for its space makes the whole name a little smaller instead.
-function fitNames(){const l=[...app.querySelectorAll('.tk b,.ht strong,.huge')];l.forEach(e=>e.style.fontSize='');
+function fitNames(){const l=[...app.querySelectorAll('.tk b,.ht strong,.huge,.pcm b,.pname,.big')];l.forEach(e=>e.style.fontSize='');
   l.map(e=>[e,e.clientWidth,e.scrollWidth,parseFloat(getComputedStyle(e).fontSize)]).forEach(([e,w,sw,f])=>{if(w&&sw>w)e.style.fontSize=Math.max(9,Math.floor(f*w/sw*9.8)/10)+'px'})}
 document.fonts?.ready.then(fitNames);document.fonts?.addEventListener?.('loadingdone',fitNames);
 function draw(){
+  const pro=ui.pg==='pro',tint=pro?'#fff':'#ffc2cf';document.body.style.background=tint;$('meta[name=theme-color]').content=tint;if(pro)return Pro.draw();
   STAMPS=S.stamps||{};if(ui.g&&!S.groups.includes(ui.g))ui.g='';
   bid=0;const a=document.activeElement,aid=a&&app.contains(a)?a.id:'',ss=a&&a.selectionStart!=null&&a.type!=='date'?[a.selectionStart,a.selectionEnd]:null,m=$('.main'),d=$('.detail'),l=$('.lst'),st=m?m.scrollTop:0,sd=d?d.scrollTop:0,sl=l?l.scrollTop:0;
   wide=innerWidth>=820;app.className=wide?'wide':'slim';
   let body='';const pp=ui.pg==='people',p=who(ui.id);
   if(pp&&wide)body=`<div class="split"><div class="lst">${people()}</div><div class="detail">${person(p)}</div></div>`;
   else if(pp&&p)body=`<div class="hd bk">${btn('back','‹ People','txt')}</div>${person(p)}`;
-  else if(ui.pg!=='door'&&ui.pg!=='pro')body={today,soon,people,ideas,settings}[ui.pg]();
+  else if(ui.pg!=='door')body={today,soon,people,ideas,settings}[ui.pg]();
   const over=`${toast?`<div class="toast" role="status"><span>${esc(toast)}</span>${undo?'<button data-a="undo">Undo</button>':''}</div>`:''}${sheet()}`;
-  if(ui.pg==='door')app.innerHTML=door(dueNow().length,S.people.filter(p=>p.photo).concat(S.people.filter(p=>!p.photo)).slice(0,3),S.people.length)+over;
-  else if(ui.pg==='pro')app.innerHTML=`<div class="main pr"><div>${btn('go','‹ Back','txt','data-p="door"')}</div><div class="pro">${sym('work')}<h2 class="huge">Not built yet</h2><p>This side will have its own people, groups and reminders, kept apart from friends.</p></div></div>`+over;
+  if(ui.pg==='door')app.innerHTML=door(Pro.due(),Pro.any(),dueNow().length,S.people.filter(p=>p.photo).concat(S.people.filter(p=>!p.photo)).slice(0,3),S.people.length)+over;
   else app.innerHTML=`<nav class="nav" aria-label="Pages">${NAV.map(n=>`<button data-a="go" data-p="${n[0]}" ${ui.pg===n[0]?'aria-current="page"':''}>${icon(n[0])}<span>${n[1]}</span></button>`).join('')}</nav><div class="main pg-${ui.pg}">${body}</div>${over}`;
   fitNames();
   if($('#sort'))$('#sort').value=ui.sort;
@@ -141,7 +141,7 @@ function draw(){
 const note=m=>{undo=null;toast=m;clearTimeout(tt);tt=setTimeout(()=>{toast='';$('.toast')?.remove()},7000);draw()};
 function reached(p,t='Reached out'){p.last=0;p.log.unshift({d:0,t});p.wait=t==='Reached out'?0:null;p.nudged=false;p.plan=null;if(p.every&&!paused(p))p.due=place(p.every,p);const k=hook(p);if(k)k.done=true;for(const g in S.rem)if(p.groups.includes(g)&&!S.rem[g].done.includes(p.id))S.rem[g].done.push(p.id)}
 const A={
- pro:()=>{ui.pg='pro';draw()},
+ pro:()=>{ui.pg='pro';draw();Pro.home()},
  more:()=>{ui.days=(ui.days||35)+28;draw()},fold:()=>{const o=ls.get('lylt-fold')==='1';ls.set('lylt-fold',o?'0':'1');draw()},
  go:e=>{ui.pg=e.p;ui.sel=null;if(e.p!=='people'||!wide)ui.id=null;draw()},back:()=>{ui.id=null;draw()},
  open:e=>{ui.pg='people';ui.id=e.id;draw();const d=$('.detail');if(d)d.scrollTop=0},focus:e=>{ui.focus=e.id;draw();$('.main').scrollTop=0},
@@ -165,7 +165,7 @@ const A={
  idone:e=>{const i=S.ideas.find(i=>i.id===e.id);act(i.done?'Back in your ideas':'Nice one',()=>i.done=!i.done)},idel:e=>act('Idea removed',()=>S.ideas=S.ideas.filter(i=>i.id!==e.id)),
  quiet:e=>{const i=+e.i,q=S.set.quiet;if(!q.includes(i)&&q.length>5)return;act('Rest days updated',()=>S.set.quiet=q.includes(i)?q.filter(d=>d!==i):[...q,i])},
  low:()=>S.low?act('Back to normal',()=>{for(const id in S.low){const p=who(id);if(p&&p.due===S.low[id][1])p.due=S.low[id][0]}S.low=null}):act('Low energy week started',()=>{const o={};S.people.filter(p=>active(p)&&p.due<7).sort((a,b)=>a.due-b.due).forEach(p=>{const was=p.due;p.due=place(Math.max(was,0)+7,p);o[p.id]=[was,p.due]});S.low=o}),
- undo:()=>{if(undo){S=JSON.parse(undo);undo=null;toast='';save();draw()}},
+ undo:()=>{if(undo){S=JSON.parse(undo);undo=null;toast='';save();if(undoP){Pro.replace(undoP);undoP=null}draw()}},
  newkey:async()=>{await Sync.start(Sync.make());note('Syncing is on. Save your key somewhere safe.')},
  copykey:async()=>{try{await navigator.clipboard.writeText(Sync.key);note('Key copied')}catch(e){note('Your key: '+Sync.key)}},
  syncnow:()=>Sync.run(),
@@ -186,13 +186,13 @@ app.addEventListener('change',e=>{const t=e.target,v=t.value;
   if(t.id==='pday')act('Best day saved',()=>{const p=who(t.dataset.id);p.pday=v===''?null:+v;if(p.pday!=null&&p.due>0)p.due=place(p.due,p)});
   if(t.id==='close')act(t.checked?'Marked as a close friend':'No longer marked as close',()=>who(t.dataset.id).close=t.checked);
   if(t.id==='nud')act('Saved',()=>who(t.dataset.id).quietly=!t.checked);
-  if(t.id==='restore'&&t.files[0])t.files[0].text().then(x=>{const old=JSON.stringify(S);S=Store.restore(x);save();undo_=old;snap('Copy restored');draw()}).catch(()=>note('That file isn’t a copy from this app.'));
+  if(t.id==='restore'&&t.files[0])t.files[0].text().then(x=>{const old=JSON.stringify(S);const r=Store.restore(x);S=r.S;save();undoP=null;if(r.P){undoP=JSON.parse(JSON.stringify(Pro.state()));Pro.replace(r.P)}undo_=old;snap('Copy restored');draw()}).catch(()=>note('That file isn’t a copy from this app.'));
   if(t.id==='warn'&&+v>0){S.set.warn=+v;save();draw()}if(t.id==='nudge'){S.set.nudge=+v;save()}
   if(t.id==='photo'&&t.files[0]){const id=t.dataset.id;shrink(t.files[0],300,300,x=>act('Photo added',()=>who(id).photo=x))}
   if(t.id==='pphoto'&&t.files[0])shrink(t.files[0],300,300,x=>{if(!$('#ppic'))return;pend=x;$('#ppic').innerHTML=ph({name:'Chosen photo',photo:x});$('#plab').textContent='Change photo';$('#pmsg').textContent=''},()=>{if($('#pmsg'))$('#pmsg').textContent='That photo couldn’t be opened. Try a JPEG or PNG.'});
   if(t.id==='sphoto'&&t.files[0]){const c=ckey(who(ui.sid||ui.id).city);shrink(t.files[0],150,184,x=>{ui.sheet=null;act('Stamp changed',()=>S.stamps[c]=x)})}});
 function setEvery(p,n){p.every=n;if(n&&!paused(p))p.due=place(Math.max(0,p.last+n),p)}
-app.addEventListener('submit',e=>{e.preventDefault();const k=e.target.dataset.k,d=new FormData(e.target),v=n=>(d.get(n)||'').toString().trim(),p=who(ui.sid||ui.id);ui.sheet=null;
+app.addEventListener('submit',e=>{if(ui.pg==='pro')return;e.preventDefault();const k=e.target.dataset.k,d=new FormData(e.target),v=n=>(d.get(n)||'').toString().trim(),p=who(ui.sid||ui.id);ui.sheet=null;
   const go={
    snooze:()=>v('d')&&act(`${p.name} moved to ${fmt(num(v('d')),'short')}`,()=>p.due=num(v('d'))),
    add:()=>{const n=v('n').split('\n').map(s=>s.trim()).filter(Boolean);if(!n.length)return;act(n.length>1?`${n.length} friends added`:`${n[0]} added`,()=>{const gs=[...new Set([...d.getAll('g'),v('ng')].map(addGroup))].filter(Boolean);n.forEach((m,i)=>{const ev=+v('every');S.people.push({id:uid(),name:m,city:v('c'),groups:gs,...(n.length===1&&pend?{photo:pend}:{}),every:ev,last:0,due:ev?place(Math.max(1,Math.round(ev*(i+1)/n.length))):0,hooks:[],log:[{d:0,t:'Added'}]})})})},
@@ -212,13 +212,13 @@ app.addEventListener('submit',e=>{e.preventDefault();const k=e.target.dataset.k,
    unsync:()=>{Sync.stop();note('Syncing is off on this device')},
    del:()=>act(`${p.name} removed`,()=>{S.people=S.people.filter(q=>q!==p);ui.id=null})}[k];
   go&&go();draw()});
-addEventListener('resize',()=>{if((innerWidth>=820)!==wide)draw();else fitNames()});
+addEventListener('resize',()=>{if((innerWidth>=820)!==(ui.pg==='pro'?Pro.wide():wide))draw();else fitNames()});
 // The rest of the app calls this when another device changed something, or a new day began
-function refresh(){S=Store.state();undo=null;if(!who(ui.id))ui.id=null;if(ui.sel)ui.sel=ui.sel.filter(who);if($('#sp')||ui.sheet)ui.stale=true;else draw()}
+function refresh(){S=Store.state();undo=null;Pro.refresh();if(ui.pg==='pro')return;if(!who(ui.id))ui.id=null;if(ui.sel)ui.sel=ui.sel.filter(who);if($('#sp')||ui.sheet)ui.stale=true;else draw()}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)return;if(Store.roll())refresh();Sync.run()});
 setInterval(()=>{if(Store.roll())refresh()},60000);
 addEventListener('online',()=>Sync.run());
-(async()=>{await Store.open();S=Store.state();await Promise.race([document.fonts.load('58px Shrikhand'),new Promise(r=>setTimeout(r,800))]).catch(()=>{});
+(async()=>{await Store.open();S=Store.state();Pro.init({DAY,num,iso,f,fmt,span,uid,shrink,fitNames,on:()=>ui.pg==='pro'});await Promise.race([document.fonts.load('58px Shrikhand'),new Promise(r=>setTimeout(r,800))]).catch(()=>{});
   draw();splash(app);Sync.onchange=refresh;Sync.onstatus=()=>{const e=$('#sync');if(e)e.textContent=Sync.status()};await Sync.boot();
   if('serviceWorker'in navigator&&isSecureContext)navigator.serviceWorker.register('sw.js').catch(()=>{})})();
 }
