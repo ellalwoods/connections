@@ -84,3 +84,5 @@ dl{display:grid;grid-template-columns:78px 1fr;gap:10px;margin:0;align-items:bas
 .mem{border:0;padding:0;margin:0}.mem legend{font-weight:600;padding:0 0 5px}.mls{max-height:264px;overflow-y:auto;border:1.500px solid var(--l);border-radius:var(--r2);padding:2px 12px;margin-top:8px}.mls .tog+.tog{border-top:1px solid #f6d5dc}.mls .tog[hidden]{display:none}.mls .ph{width:34px;padding:2px;flex:none}
 .sp.st{grid-template-columns:repeat(3,minmax(0,1fr))}.st .mst{width:62px}.st span{padding:8px 4px}
 .ppl>.mut{grid-column:1/-1}
+.pk1{display:grid;grid-template-columns:84px 1fr;gap:16px;align-items:center}.pk1[hidden]{display:none}.pk1 .btn.sec{display:inline-flex}.pk1 p{margin-top:4px;font-size:15px}.tapp{cursor:pointer}.mem .chips{margin:0 0 8px;gap:2px 18px}
+.sheet textarea[rows="2"]{min-height:0;height:76px}
