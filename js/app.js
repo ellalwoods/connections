@@ -17,7 +17,7 @@ const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k
 const save=()=>Store.commit(S);
 const who=id=>S.people.find(p=>p.id===id);
 const paused=p=>p.often!=null&&p.often>=0;
-const RH=[[7,'Every week'],[14,'Every 2 weeks'],[28,'Every month'],[42,'Every 6 weeks'],[90,'Every 3 months'],[182,'Every 6 months'],[365,'Once a year'],[0,'No reminders']];
+const RH=[[7,'Every week'],[14,'Every 2 weeks'],[21,'Every 3 weeks'],[28,'Every month'],[42,'Every 6 weeks'],[60,'Every 2 months'],[90,'Every 3 months'],[120,'Every 4 months'],[182,'Every 6 months'],[365,'Once a year'],[0,'No reminders']];
 const rh=n=>(RH.find(r=>r[0]===n)||[0,n%7?`Every ${n} days`:`Every ${n/7} weeks`])[1];
 const span=n=>n<=0?'today':n===1?'yesterday':n<14?n+' days':n<70?Math.round(n/7)+' weeks':Math.round(n/30.4)+' months';
 const isNew=p=>p.log.length===1&&p.log[0].t==='Added';

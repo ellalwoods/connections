@@ -2,7 +2,7 @@
 // Buttons here use data-z (friends use data-a), so the two sides can't press each other's buttons.
 const Pro=(()=>{
 const app=document.querySelector('#app'),$=s=>app.querySelector(s);let K,P,ui={pg:'today',id:null,q:'',g:'',sort:'due',sheet:null,sid:null,focus:null,kind:'',days:35,fold:false},undo=null,was=null,toast='',tt,pend='',wide=false,lastPg='',stale=false;
-const RH=[[28,'Every month'],[60,'Every 2 months'],[90,'Every 3 months'],[182,'Every 6 months'],[365,'Once a year'],[0,'No reminders']],STAGE=['To apply','Applied','Interview','Offer','Closed'],KINDS=['Coffee','Call','Interview','Event','Email','Message'],TONE=['#ffab7d','#ffe07a','#d3c4ff','#a5e0c4','#ffbdd4','#9bd0f7'];
+const RH=[[14,'Every 2 weeks'],[28,'Every month'],[42,'Every 6 weeks'],[60,'Every 2 months'],[90,'Every 3 months'],[120,'Every 4 months'],[182,'Every 6 months'],[365,'Once a year'],[0,'No reminders']],STAGE=['To apply','Applied','Interview','Offer','Closed'],KINDS=['Coffee','Call','Interview','Event','Email','Message'],TONE=['#ffab7d','#ffe07a','#d3c4ff','#a5e0c4','#ffbdd4','#9bd0f7'];
 const rh=n=>(RH.find(r=>r[0]===n)||[0,`Every ${n} days`])[1],who=id=>P.people.find(c=>c.id===id),tone=c=>TONE[hash((c.firm||c.name||'').trim().toLowerCase())%6],first=c=>c.name.split(' ')[0];
 const rest=n=>P.set.quiet.includes(K.DAY(n).getDay()),work=n=>{while(rest(n))n++;return n};
 const place=n=>{let best=work(n),b=99;for(let i=0;i<7;i++){const d=n+i;if(rest(d))continue;const c=P.people.filter(x=>x.every&&x.due===d).length+i*.4;if(c<b){b=c;best=d}}return best};

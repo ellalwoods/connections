@@ -22,6 +22,7 @@ const ROOT=path.join(__dirname,'..'),MIME={'.html':'text/html','.js':'text/javas
   // log a chat
   await go(A,'people');await A.fill('#zq','hartley');ok('search by firm',await A.locator('.pc').count()===1);await A.click('.pc');await A.click('[data-z=chat]');await A.fill('.sheet textarea','Talked about the arbitration team.');await A.fill('[name=fu]','Send my essay');await A.fill('[name=fd]','2027-03-08');await shot(A,'chat');await save(A);
   c=await who(A,'Priya Raman');ok('chat, thank-you and follow-up saved',c.log[0].n.startsWith('Talked')&&c.thanks===1&&c.next[0].d===4&&c.last===0);
+  await A.selectOption('#zevery','120');c=await who(A,'Priya Raman');ok('every 4 months',c.every===120&&c.due>=120);await A.selectOption('#zevery','90');
   await A.click('[data-k=plan]');await A.fill('[name=d]','2027-03-09');await save(A);await A.setInputFiles('#zphoto',path.join(ROOT,'icons/icon-192.png'));await A.waitForFunction(()=>Store.pro.state().people.some(p=>p.photo));await A.click('[data-k=edit]');await A.fill('[name=link]','linkedin.com/in/x');await A.fill('[name=email]','p@example.com');await save(A);c=await who(A,'Priya Raman');ok('edited',c.link==='https://linkedin.com/in/x'&&!!c.photo&&c.plan.d===5);await shot(A,'person');
   await A.click('[data-k=edit]');await A.fill('[name=link]','javascript:alert(1)');await save(A);ok('odd links can’t run anything',!await A.evaluate(()=>[...document.links].some(a=>/^javascript/i.test(a.href))));
   // applications

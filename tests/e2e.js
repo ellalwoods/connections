@@ -23,6 +23,7 @@ const lit=s=>`'${String(s).replace(/'/g,"''")}'`;
   ok('every drawn face has its colours',await A.evaluate(()=>Array.from({length:500},(_,i)=>face({name:'N'+i})+mstamp('C'+i)).every(s=>!/undefined|NaN/.test(s))));
   await go(A,'people');await A.fill('#q','alex');await A.click('.ppl button');await A.click('[data-k=hook]');await A.fill('#fh','Flight to Rome');await A.selectOption('#fw','7');await save(A);
   ok('plane picked for a flight',await A.evaluate(()=>guess('Flight to Rome'))==='plane');
+  await A.selectOption('#every','120');ok('every 4 months',(await who(A,'Alex')).every===120&&(await who(A,'Alex')).due>=120);await A.selectOption('#every','60');ok('every 2 months',(await who(A,'Alex')).every===60);
   await A.selectOption('#every','14');await A.selectOption('#pday','2');let al=await who(A,'Alex');ok('best day respected',await A.evaluate(d=>dayDate(Store.today+d).getDay(),al.due)===2);
   await A.check('#close');await A.click('.acts [data-a=done]');al=await who(A,'Alex');ok('done sets next turn',al.last===0&&al.due>=14);
   await A.setInputFiles('#photo',path.join(ROOT,'icons/icon-512.png'));await A.waitForFunction(()=>Store.state().people.some(p=>p.photo));
