@@ -171,6 +171,7 @@ const A={
  syncnow:()=>Sync.run(),
  backup:()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([Store.dump()],{type:'application/json'}));a.download='long-time-'+iso(0)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;if(b.classList.contains('scrim')&&e.target!==b)return;A[b.dataset.a]?.({...b.dataset,i:b.dataset.i})});
+document.addEventListener('touchstart',()=>{},{passive:true}); // iPhones only show the pressed look when something listens for touches
 // On a phone the keyboard slides over the page without resizing it, so fit the open form into the part you can still see.
 const vv=window.visualViewport;
 function fit(){const r=document.documentElement,kb=!!vv&&vv.height*vv.scale<r.clientHeight-120;r.classList.toggle('kb',kb);if(kb){r.style.setProperty('--vt',vv.pageTop+'px');r.style.setProperty('--vh',vv.height+'px');see()}}

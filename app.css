@@ -91,3 +91,8 @@ dl{display:grid;grid-template-columns:78px 1fr;gap:10px;margin:0;align-items:bas
 .kb .scrim{inset:auto 0;top:var(--vt);height:var(--vh);align-items:flex-end}.kb .sheet{max-height:calc(100% - 8px)}.kb .sheet .end{position:static}
 .ht strong{display:block}
 .tk b{margin-right:-8px}@media(max-width:350px){.ppl{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* Tapping: no grey flash or accidental text selection, just a small soft press */
+*{-webkit-tap-highlight-color:transparent}
+button,label,.btn{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
+button,label.btn,.tapp{transition:scale .16s ease-out}button:active,label.btn:active,.tapp:active{scale:.96}.dr:active,.fh:active,.nxh:active,.nr:active,.ckr:active{scale:.985}
+@media(prefers-reduced-motion:reduce){button,label.btn,.tapp{transition:none}button:active,label.btn:active,.tapp:active{scale:none}}
