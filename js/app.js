@@ -60,14 +60,31 @@ function soon(){const N=ui.days||35,tn=S.people.map(p=>[p,turns(p,N)]),bb=bds(N)
   if(!n||DAY(n).getDate()===1)o+=`${n?'</div>':''}<h2 class="mth">${f(n,{month:'long',year:'numeric'})}</h2><div class="days">`;
   o+=`<section class="day ${n?'':'now'} ${none?'none':''}"><h2><span>${n?f(n,{weekday:'short'}):'Today'}</span><b>${DAY(n).getDate()}</b></h2><div>${a.map(([p,first])=>`<div class="di">${ph(p)}<button class="lnk" data-a="open" data-id="${p.id}">${esc(p.name)}</button><span>${first?line(p):rh(p.every)}</span>${first?btn('snooze','Move','txt',`data-id="${p.id}"`):''}</div>`).join('')}${b.map(p=>`<div class="di bdy">${sym('cake')}<button class="lnk" data-a="open" data-id="${p.id}">${esc(p.name)}’s birthday</button></div>`).join('')}${k.map(([p,q])=>`<div class="di">${hsym(q)}<button class="lnk" data-a="open" data-id="${p.id}">${esc(p.name)}</button><span>${esc(q.t)}</span></div>`).join('')}${g.map(x=>`<div class="di">${sym('chat')}<b>${esc(x)}</b><span>Group reminder</span></div>`).join('')}${none?`<p class="mut">${rest(n)?'Rest day':'Nothing on'}</p>`:''}</div></section>`}
  return head('Calendar')+o+`</div><div class="row more">${btn('more','Show 4 more weeks','sec')}</div>`}
-function list(){let a=S.people.filter(p=>(!ui.g||p.groups.includes(ui.g))&&(p.name+' '+(p.city||'')).toLowerCase().includes(ui.q.toLowerCase()));
+function list(){if(ui.tbl)return grid.html();let a=match();
   a.sort({due:(x,y)=>(active(x)?x.due:999)-(active(y)?y.due:999),old:(x,y)=>x.last-y.last,name:(x,y)=>x.name.localeCompare(y.name),close:(x,y)=>(y.close?1:0)-(x.close?1:0)||x.name.localeCompare(y.name),city:(x,y)=>(x.city||'~').localeCompare(y.city||'~')||x.name.localeCompare(y.name)}[ui.sort]);
   return`${a.length?'<p class="key">A full tag means you spoke recently. It empties as time goes by.</p>':''}<div class="ppl">${a.map(p=>`<button data-a="${ui.sel?'pick':'open'}" data-id="${p.id}" class="${ui.sel?.includes(p.id)?'pk':''} ${ui.id===p.id?'cur':''}" ${ui.sel?`aria-pressed="${ui.sel.includes(p.id)}"`:''}>${tag(p,ago(p),lvl(p))}</button>`).join('')||`<p class="mut">${S.people.length?(ui.g&&!members(ui.g).length?'Nobody’s in this group yet. Tap Edit group to choose who.':'Nobody matches. Try another name or group.'):'Nobody here yet. Tap Add to paste in some names.'}</p>`}</div>`}
+const WD=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'],bdt=b=>b?new Intl.DateTimeFormat('en-AU',{day:'numeric',month:'long'}).format(new Date(2028,b.slice(0,2)-1,+b.slice(3))):'';
+// the spreadsheet: what each column shows, and what changing it does
+const COLS=()=>[{k:'name',l:'Name',need:1,get:p=>p.name,set:(p,v)=>p.name=v},
+  {k:'every',l:'How often',type:'pick',opts:p=>RH.concat(RH.some(r=>r[0]===p.every)?[]:[[p.every,rh(p.every)]]),get:p=>p.every,set:(p,v)=>setEvery(p,+v)},
+  {k:'last',l:'Last spoke',type:'date',max:0,min:-9000,get:p=>isNew(p)?null:Math.min(0,p.last),set:(p,v)=>{p.last=v;p.log=p.log.filter(l=>l.x!==Store.today);p.log.push({d:v,t:'Caught up',x:Store.today});p.log.sort((a,b)=>b.d-a.d);if(p.every&&!paused(p))p.due=place(Math.max(1,v+p.every),p)}},
+  {k:'due',l:'Next reminder',type:'date',min:0,max:1500,off:p=>!active(p),get:p=>active(p)?Math.max(0,p.due):null,set:(p,v)=>p.due=v},
+  {k:'pday',l:'Best day',type:'pick',opts:()=>[['','Any day'],...[1,2,3,4,5,6,0].map(d=>[d,WD[d]])],get:p=>p.pday??'',set:(p,v)=>{p.pday=v===''?null:+v;if(p.pday!=null&&p.due>0)p.due=place(p.due,p)}},
+  {k:'city',l:'City',get:p=>p.city,set:(p,v)=>p.city=v},{k:'bday',l:'Birthday',ph:'14 March',read:readDay,get:p=>p.bday?bdt(p.bday):'',set:(p,v)=>p.bday=v},
+  {k:'close',l:'Close friend',type:'check',get:p=>!!p.close,set:(p,v)=>p.close=v},{k:'nud',l:'Nudge if no reply',type:'check',get:p=>!p.quietly,set:(p,v)=>p.quietly=!v},
+  ...S.groups.map(g=>({k:'g:'+g,l:g,type:'check',get:p=>p.groups.includes(g),set:(p,v)=>p.groups=v?[...p.groups,g]:p.groups.filter(x=>x!==g)})),
+  {k:'ask',l:'To ask about',type:'read',get:p=>p.hooks.filter(k=>!k.done).map(k=>k.t).join(', ')}];
+const match=()=>S.people.filter(p=>(!ui.g||p.groups.includes(ui.g))&&(p.name+' '+(p.city||'')).toLowerCase().includes(ui.q.toLowerCase()));
+// save a change without redrawing the page, so typing isn't interrupted
+const edit=(msg,fn)=>{undoP=null;undo_=JSON.stringify(S);fn();save();snap(msg);$('.toast')?.remove();app.insertAdjacentHTML('beforeend',bread())};
+const bread=()=>`<div class="toast" role="status"><span>${esc(toast)}</span>${undo?'<button data-a="undo">Undo</button>':''}</div>`;
+const grid=Grid({on:()=>ui.pg==='people'&&ui.tbl,all:()=>S.people,rows:match,cols:COLS,pic:p=>ph(p),open:id=>A.open({id}),edit,redraw:()=>draw(),iso,num});
+ui.tbl=ls.get('lylt-table')==='1';
 function people(){const r=S.rem[ui.g];
-  return head('People',btn('sheet','Add','pri','data-k="add"'))+`<div class="tools"><input id="q" type="search" placeholder="Search names or cities" aria-label="Search people" value="${esc(ui.q)}"><label class="sel">Sort <select id="sort"><option value="due">Next due</option><option value="old">Haven’t spoken in a while</option><option value="name">Name</option><option value="close">Close friends first</option><option value="city">City</option></select></label></div>
+  return head('People',btn('sheet','Add','pri','data-k="add"'))+viewBar(ui.tbl,'a')+`<div class="tools"><input id="q" type="search" placeholder="Search names or cities" aria-label="Search people" value="${esc(ui.q)}"><label class="sel" ${ui.tbl?'hidden':''}>Sort <select id="sort"><option value="due">Next due</option><option value="old">Haven’t spoken in a while</option><option value="name">Name</option><option value="close">Close friends first</option><option value="city">City</option></select></label></div>
   <div class="chips">${['',...S.groups].map(g=>`<button class="chip" data-a="group" data-g="${esc(g)}" aria-pressed="${ui.g===g}">${esc(g||'Everyone')} <small>${g?members(g).length:S.people.length}</small></button>`).join('')}${btn('sheet','+ New group','sec','data-k="group"')}</div>
   ${ui.g?`<div class="gr"><span>${r&&r.on?`Reach out to everyone here: ${r.every<0?'just once':rh(r.every).toLowerCase()}`:'No group reminder yet'}</span>${`<div class="row">${btn('sheet','Edit group','sec','data-k="gedit"')}${btn('sheet',r&&r.on?'Change reminder':'Remind me','sec','data-k="rem"')}</div>`}</div>`:''}
-  <div class="row">${ui.sel?`<span>${ui.sel.length} selected</span>${btn('sheet','Set rhythm','sec','data-k="bulk"')}${btn('sheet','Add to group','sec','data-k="bulkg"')}${btn('selx','Cancel','txt')}`:btn('selon','Select several','txt')}</div><div id="list">${list()}</div>`}
+  <div class="row" ${ui.tbl?'hidden':''}>${ui.sel?`<span>${ui.sel.length} selected</span>${btn('sheet','Set rhythm','sec','data-k="bulk"')}${btn('sheet','Add to group','sec','data-k="bulkg"')}${btn('selx','Cancel','txt')}`:btn('selon','Select several','txt')}</div><div id="list">${list()}</div>`}
 function person(p){if(!p)return'<p class="mut pick">Choose someone to see their page.</p>';
   const steps=[['Reached out',p.last>=-60],['Waiting',p.wait!=null],['Replied',p.log[0]?.t==='Replied'],['Plan made',p.plan!=null],['Caught up',p.log[0]?.t==='Caught up']];
   let cur=p.plan!=null?3:p.wait!=null?1:p.log[0]?.t==='Replied'?2:p.log[0]?.t==='Caught up'?4:0;
@@ -126,16 +143,17 @@ function draw(){
   bid=0;const a=document.activeElement,aid=a&&app.contains(a)?a.id:'',ss=a&&a.selectionStart!=null&&a.type!=='date'?[a.selectionStart,a.selectionEnd]:null,m=$('.main'),d=$('.detail'),l=$('.lst'),st=m?m.scrollTop:0,sd=d?d.scrollTop:0,sl=l?l.scrollTop:0;
   wide=innerWidth>=820;app.className=wide?'wide':'slim';
   let body='';const pp=ui.pg==='people',p=who(ui.id);
-  if(pp&&wide)body=`<div class="split"><div class="lst">${people()}</div><div class="detail">${person(p)}</div></div>`;
+  if(pp&&p&&ui.tbl)body=`<div class="hd bk">${btn('back','‹ Spreadsheet','txt')}</div>${person(p).replace('class="person"','class="person solo"')}`;
+  else if(pp&&wide&&!ui.tbl)body=`<div class="split"><div class="lst">${people()}</div><div class="detail">${person(p)}</div></div>`;
   else if(pp&&p)body=`<div class="hd bk">${btn('back','‹ People','txt')}</div>${person(p)}`;
   else if(ui.pg!=='door')body={today,soon,people,ideas,settings}[ui.pg]();
-  const over=`${toast?`<div class="toast" role="status"><span>${esc(toast)}</span>${undo?'<button data-a="undo">Undo</button>':''}</div>`:''}${sheet()}`;
+  const over=`${toast?bread():''}${sheet()}`,tks=grid.keep();
   if(ui.pg==='door')app.innerHTML=door(Pro.due(),Pro.any(),dueNow().length,S.people.filter(p=>p.photo).concat(S.people.filter(p=>!p.photo)).slice(0,3),S.people.length)+over;
-  else app.innerHTML=`<nav class="nav" aria-label="Pages">${NAV.map(n=>`<button data-a="go" data-p="${n[0]}" ${ui.pg===n[0]?'aria-current="page"':''}>${icon(n[0])}<span>${n[1]}</span></button>`).join('')}</nav><div class="main pg-${ui.pg}">${body}</div>${over}`;
-  fitNames();
+  else app.innerHTML=`<nav class="nav" aria-label="Pages">${NAV.map(n=>`<button data-a="go" data-p="${n[0]}" ${ui.pg===n[0]?'aria-current="page"':''}>${icon(n[0])}<span>${n[1]}</span></button>`).join('')}</nav><div class="main pg-${ui.pg}${pp&&ui.tbl?'-t':''}">${body}</div>${over}`;
+  fitNames();tks();
   if($('#sort'))$('#sort').value=ui.sort;
   const key=ui.pg+(wide?'':ui.id||'');$('.main').scrollTop=key===lastPg?st:0;lastPg=key;if($('.detail'))$('.detail').scrollTop=sd;if($('.lst'))$('.lst').scrollTop=sl;
-  if(ui.sheet&&!(aid&&$('.sheet #'+aid)))((ui.sheet!=='snooze'&&$('.sheet input:not([type=checkbox]),.sheet textarea,.sheet select'))||$('.sheet .btn')).focus({preventScroll:true});
+  if(ui.sheet&&!(aid&&$('.sheet').contains(document.getElementById(aid))))((ui.sheet!=='snooze'&&$('.sheet input:not([type=checkbox]),.sheet textarea,.sheet select'))||$('.sheet .btn')).focus({preventScroll:true});
   else if(aid){const e=document.getElementById(aid);if(e){e.focus({preventScroll:true});if(ss)try{e.setSelectionRange(...ss)}catch(_){}}}
 }
 const note=m=>{undo=null;toast=m;clearTimeout(tt);tt=setTimeout(()=>{toast='';$('.toast')?.remove()},7000);draw()};
@@ -143,6 +161,7 @@ function reached(p,t='Reached out'){p.last=0;p.log.unshift({d:0,t});p.wait=t==='
 const A={
  pro:()=>{ui.pg='pro';draw();Pro.home()},
  more:()=>{ui.days=(ui.days||35)+28;draw()},fold:()=>{const o=ls.get('lylt-fold')==='1';ls.set('lylt-fold',o?'0':'1');draw()},
+ view:e=>{ui.tbl=!!e.n;ui.sel=null;ui.id=null;ls.set('lylt-table',e.n?'1':'0');draw()},
  go:e=>{ui.pg=e.p;ui.sel=null;if(e.p!=='people'||!wide)ui.id=null;draw()},back:()=>{ui.id=null;draw()},
  open:e=>{ui.pg='people';ui.id=e.id;draw();const d=$('.detail');if(d)d.scrollTop=0},focus:e=>{ui.focus=e.id;draw();$('.main').scrollTop=0},
  done:e=>{const p=who(e.id);act(`${p.name} is done for now`,()=>reached(p))},
@@ -215,11 +234,11 @@ app.addEventListener('submit',e=>{if(ui.pg==='pro')return;e.preventDefault();con
   go&&go();draw()});
 addEventListener('resize',()=>{if((innerWidth>=820)!==(ui.pg==='pro'?Pro.wide():wide))draw();else fitNames()});
 // The rest of the app calls this when another device changed something, or a new day began
-function refresh(){S=Store.state();undo=null;Pro.refresh();if(ui.pg==='pro')return;if(!who(ui.id))ui.id=null;if(ui.sel)ui.sel=ui.sel.filter(who);if($('#sp')||ui.sheet)ui.stale=true;else draw()}
+function refresh(){S=Store.state();undo=null;Pro.refresh();if(ui.pg==='pro')return;if(!who(ui.id))ui.id=null;if(ui.sel)ui.sel=ui.sel.filter(who);if($('#sp')||ui.sheet)ui.stale=true;else if(grid.busy())grid.stale=true;else draw()}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)return;if(Store.roll())refresh();Sync.run()});
 setInterval(()=>{if(Store.roll())refresh()},60000);
 addEventListener('online',()=>Sync.run());
-(async()=>{await Store.open();S=Store.state();Pro.init({DAY,num,iso,f,fmt,span,uid,shrink,fitNames,on:()=>ui.pg==='pro'});await Promise.race([document.fonts.load('58px Shrikhand'),new Promise(r=>setTimeout(r,800))]).catch(()=>{});
+(async()=>{await Store.open();S=Store.state();Pro.init({DAY,num,iso,f,fmt,span,uid,ls,shrink,fitNames,on:()=>ui.pg==='pro'});await Promise.race([document.fonts.load('58px Shrikhand'),new Promise(r=>setTimeout(r,800))]).catch(()=>{});
   draw();splash(app);Sync.onchange=refresh;Sync.onstatus=()=>{const e=$('#sync');if(e)e.textContent=Sync.status()};await Sync.boot();
   if('serviceWorker'in navigator&&isSecureContext)navigator.serviceWorker.register('sw.js').catch(()=>{})})();
 }
