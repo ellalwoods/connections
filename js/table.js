@@ -40,4 +40,6 @@ function Grid(c){
 const MON=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
 function readDay(t){t=t.toLowerCase();if(!t)return'';const n=(t.match(/\d+/g)||[]).map(Number),w=MON.findIndex(m=>new RegExp('\\b'+m).test(t)),d=n[0],m=w>=0?w+1:n[1];
   if(!d||!m||m>12||d>new Date(2028,m,0).getDate())return undefined;return`${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`}
-const viewBar=(t,z)=>`<div class="seg" role="group" aria-label="View">${[['','Cards'],['1','Spreadsheet']].map(o=>`<button data-${z}="view" data-n="${o[0]}" aria-pressed="${!!o[0]===!!t}">${o[1]}</button>`).join('')}</div>`;
+// top of the People page, kept the same height however many groups there are
+const NEWG=' new',viewBtn=(t,z)=>`<button class="btn sec" data-${z}="view" data-n="${t?'':'1'}">${t?'Cards':'Spreadsheet'}</button>`;
+const groupMenu=(id,groups,on,all,count)=>`<label class="fld"><span>Show</span><select id="${id}"><option value="">Everyone (${all})</option>${groups.map(g=>`<option value="${esc(g)}" ${g===on?'selected':''}>${esc(g)} (${count(g)})</option>`).join('')}<option value="${NEWG}">+ New group…</option></select></label>`;
