@@ -30,20 +30,22 @@ const bnext=p=>{if(!p.bday)return 9999;const[m,d]=p.bday.split('-').map(Number),
 const load=()=>{let n=S.people.reduce((a,p)=>a+(p.every&&!paused(p)&&!p.close?7/p.every:0),0);for(const g in S.rem)if(S.rem[g].on&&S.rem[g].every>0)n+=members(g).length*7/S.rem[g].every;return n};
 const uid=()=>[...crypto.getRandomValues(new Uint8Array(8))].map(b=>b.toString(36).padStart(2,'0')).join('');
 const members=g=>S.people.filter(p=>p.groups.includes(g));
-const active=p=>p.every&&!paused(p);
+const ahead=p=>p.pri!=null,active=p=>(p.every||ahead(p))&&!paused(p);
 // Dates: aim says when someone should ideally come up next, pinTo is a day you chose, and tidy lets the planner settle everyone
-const aim=(p,n,set=1)=>{p.want=p.due=n;p.pin=p.nb=null;if(set)p.set=1};
-const pinTo=(p,n)=>{S.people.forEach(q=>{if(q.pin===n)q.pin=null});p.want=p.due=p.pin=n;p.nb=null;p.set=1};
+const aim=(p,n,set=1)=>{p.want=p.due=n;p.pin=p.nb=p.pri=null;if(set)p.set=1};
+// prioritised: next in line, keeping the date they had (pri) in case you change your mind
+const bump=(p,on)=>{if(on===ahead(p)||paused(p))return;if(on)p.pri=p.every?p.want??p.due:0;else{p.want=p.pri;p.pri=null}p.due=p.pin=null};
+const pinTo=(p,n)=>{S.people.forEach(q=>{if(q.pin===n)q.pin=null});p.want=p.due=p.pin=n;p.nb=p.pri=null;p.set=1};
 const lay=(days,still)=>{const on=new Set(S.people.flatMap(p=>p.hooks.filter(k=>!k.done&&k.d>0).map(k=>k.d)));
-  return Plan.run({people:S.people.filter(active).map(p=>({id:p.id,every:p.every,due:p.due,want:p.want,pin:p.pin,pday:p.pday,nb:p.nb,fresh:isNew(p)&&!p.set})),rest,wday:n=>DAY(n).getDay(),busy:n=>on.has(n),days,still})};
+  return Plan.run({people:S.people.filter(active).map(p=>({id:p.id,every:p.every||3650,pri:ahead(p),due:p.due,want:p.want,pin:p.pin,pday:p.pday,nb:p.nb,fresh:isNew(p)&&!p.set})),rest,wday:n=>DAY(n).getDay(),busy:n=>on.has(n),days,still})};
 function tidy(calm){const a=S.people.filter(active);if(S.low&&Object.values(S.low).every(x=>x[1]<=0))S.low=null;
   a.forEach(p=>{if(p.want==null){p.want=p.due;if(isNew(p)&&p.due>0)p.due=null}}); // from before there was a planner
   if(calm&&Plan.settled(a,rest,n=>DAY(n).getDay()))return;
   const r=lay(42);a.forEach(p=>{p.due=r.turns.get(p.id)[0];if(p.pin!=null&&p.pin!==p.due)p.pin=null;if(p.nb!=null&&p.nb<=0)p.nb=null})}
-const full=()=>S.people.filter(active).reduce((n,p)=>n+7/p.every,0)>(7-S.set.quiet.length)*.95;
+const full=()=>S.people.filter(p=>p.every&&!paused(p)).reduce((n,p)=>n+7/p.every,0)>(7-S.set.quiet.length)*.95;
 const dueNow=()=>S.people.filter(p=>(active(p)&&p.due<=0)||(!paused(p)&&p.hooks.some(k=>!k.done&&k.d!=null&&k.d<=0))).sort((a,b)=>a.last-b.last);
 function snap(msg){undo=undo_;toast=msg;clearTimeout(tt);tt=setTimeout(()=>{toast='';const t=$('.toast');if(t)t.remove()},7000)}
-let undo_=null,undoP=null;const act=(msg,fn)=>{undoP=null;undo_=JSON.stringify(S);fn();tidy();save();snap(msg);draw()};
+let undo_=null,undoP=null;const act=(msg,fn)=>{undoP=null;undo_=JSON.stringify(S);fn();tidy();save();snap(typeof msg==='function'?msg():msg);draw()};
 const btn=(a,t,c='',o='')=>`<button class="btn ${c}" data-a="${a}" ${o}>${t}</button>`;
 const acts=p=>`<div class="acts">${btn('done','Done','pri',`data-id="${p.id}"`)}${btn('snooze','Snooze','sec',`data-id="${p.id}"`)}${btn('skip','Skip','sec',`data-id="${p.id}"`)}</div>`;
 const waiting=()=>S.people.filter(p=>p.wait!=null&&S.set.nudge&&!p.quietly&&-p.wait>=S.set.nudge&&!p.nudged);
@@ -67,13 +69,14 @@ function soon(){const N=ui.days||35,tn=[...lay(N,true).turns].map(([id,d])=>[who
  return head('Calendar')+o+`</div><div class="row more">${btn('more','Show 4 more weeks','sec')}</div>`}
 function list(){if(ui.tbl)return grid.html();let a=match();
   a.sort({due:(x,y)=>(active(x)?x.due:999)-(active(y)?y.due:999),old:(x,y)=>x.last-y.last,name:(x,y)=>x.name.localeCompare(y.name),close:(x,y)=>(y.close?1:0)-(x.close?1:0)||x.name.localeCompare(y.name),city:(x,y)=>(x.city||'~').localeCompare(y.city||'~')||x.name.localeCompare(y.name)}[ui.sort]);
-  return`<div class="ppl">${a.map(p=>`<button data-a="${ui.sel?'pick':'open'}" data-id="${p.id}" class="${ui.sel?.includes(p.id)?'pk':''} ${ui.id===p.id?'cur':''}" ${ui.sel?`aria-pressed="${ui.sel.includes(p.id)}"`:''}>${tag(p,ago(p),lvl(p))}</button>`).join('')||`<p class="mut">${S.people.length?(ui.g&&!members(ui.g).length?'Nobody’s in this group yet. Tap Edit group to choose who.':'Nobody matches. Try another name or group.'):'Nobody here yet. Tap Add to paste in some names.'}</p>`}</div>`}
+  return`<div class="ppl">${a.map(p=>`<button data-a="${ui.sel?'pick':'open'}" data-id="${p.id}" class="${ui.sel?.includes(p.id)?'pk':''} ${ui.id===p.id?'cur':''}" ${ui.sel?`aria-pressed="${ui.sel.includes(p.id)}"`:''}>${tag(p,ahead(p)?'Prioritised':ago(p),lvl(p))}</button>`).join('')||`<p class="mut">${S.people.length?(ui.g&&!members(ui.g).length?'Nobody’s in this group yet. Tap Edit group to choose who.':'Nobody matches. Try another name or group.'):'Nobody here yet. Tap Add to paste in some names.'}</p>`}</div>`}
 const WD=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'],bdt=b=>b?new Intl.DateTimeFormat('en-AU',{day:'numeric',month:'long'}).format(new Date(2028,b.slice(0,2)-1,+b.slice(3))):'';
 // the spreadsheet: what each column shows, and what changing it does
 const COLS=()=>[{k:'name',l:'Name',need:1,get:p=>p.name,set:(p,v)=>p.name=v},
   {k:'every',l:'How often',type:'pick',opts:p=>RH.concat(RH.some(r=>r[0]===p.every)?[]:[[p.every,rh(p.every)]]),get:p=>p.every,set:(p,v)=>setEvery(p,+v)},
   {k:'last',l:'Last spoke',type:'date',max:0,min:-9000,get:p=>isNew(p)?null:Math.min(0,p.last),set:(p,v)=>{p.last=v;p.log=p.log.filter(l=>l.x!==Store.today);p.log.push({d:v,t:'Caught up',x:Store.today});p.log.sort((a,b)=>b.d-a.d);if(p.every&&!paused(p))aim(p,Math.max(1,v+p.every))}},
   {k:'due',l:'Next reminder',type:'date',min:0,max:1500,off:p=>!active(p),get:p=>active(p)?Math.max(0,p.due):null,set:pinTo},
+  {k:'pri',l:'Prioritise',type:'check',off:paused,get:ahead,set:bump},
   {k:'pday',l:'Best day',type:'pick',opts:()=>[['','Any day'],...[1,2,3,4,5,6,0].map(d=>[d,WD[d]])],get:p=>p.pday??'',set:(p,v)=>{p.pday=v===''?null:+v;if(active(p)&&p.due>0)p.due=null}},
   {k:'city',l:'City',get:p=>p.city,set:(p,v)=>p.city=v},{k:'bday',l:'Birthday',ph:'14 March',read:readDay,get:p=>p.bday?bdt(p.bday):'',set:(p,v)=>p.bday=v},
   {k:'close',l:'Close friend',type:'check',get:p=>!!p.close,set:(p,v)=>p.close=v},{k:'nud',l:'Nudge if no reply',type:'check',get:p=>!p.quietly,set:(p,v)=>p.quietly=!v},
@@ -88,12 +91,12 @@ ui.tbl=ls.get('lylt-table')==='1';
 function people(){const r=S.rem[ui.g];
   return head('People',`<div class="hb">${viewBtn(ui.tbl,'a')}${btn('sheet','Add','pri','data-k="add"')}</div>`)+`<div class="tools"><input id="q" type="search" placeholder="Search names or cities" aria-label="Search people" value="${esc(ui.q)}"><div class="flds">${groupMenu('grp',S.groups,ui.g,S.people.length,g=>members(g).length)}${ui.tbl?'':`<label class="fld"><span>Sort by</span><select id="sort"><option value="due">Next due</option><option value="old">Haven’t spoken in a while</option><option value="name">Name</option><option value="close">Close friends first</option><option value="city">City</option></select></label>`}</div></div>
   ${ui.g?`<div class="gr">${r&&r.on?`<span>Reach out to everyone here: ${r.every<0?'just once':rh(r.every).toLowerCase()}</span>`:''}${`<div class="row">${btn('sheet','Edit group','sec','data-k="gedit"')}${btn('sheet',r&&r.on?'Change reminder':'Remind me','sec','data-k="rem"')}</div>`}</div>`:''}
-  <div class="row kr" ${ui.tbl?'hidden':''}>${ui.sel?`<span>${ui.sel.length} selected</span>${btn('sheet','Set rhythm','sec','data-k="bulk"')}${btn('sheet','Add to group','sec','data-k="bulkg"')}${btn('selx','Cancel','txt')}`:(S.people.length?'<span class="key">Full tag: spoke recently</span>'+btn('selon','Select several','txt'):'')}</div><div id="list">${list()}</div>`}
+  <div class="row kr" ${ui.tbl?'hidden':''}>${ui.sel?`<span>${ui.sel.length} selected</span>${btn('sheet','Set rhythm','sec','data-k="bulk"')}${btn('sheet','Add to group','sec','data-k="bulkg"')}${btn('selx','Cancel','txt')}`:(S.people.length?btn('sheet','Prioritise','sec','data-k="pri"')+btn('selon','Select several','txt'):'')}</div><div id="list">${list()}</div>`}
 function person(p){if(!p)return'<p class="mut pick">Choose someone to see their page.</p>';
   const steps=[['Reached out',p.last>=-60],['Waiting',p.wait!=null],['Replied',p.log[0]?.t==='Replied'],['Plan made',p.plan!=null],['Caught up',p.log[0]?.t==='Caught up']];
   let cur=p.plan!=null?3:p.wait!=null?1:p.log[0]?.t==='Replied'?2:p.log[0]?.t==='Caught up'?4:0;
   return`<article class="person">${T.big(p,X)}
-  <p class="due">${paused(p)?`You’re seeing ${esc(p.name)} often. Reminders restart after ${fmt(p.often)}.`:p.every?`${ago(p,1)}. ${p.due<=0?'Reach out today.':'Next reminder: '+fmt(p.due,'day')+'.'}`:`${ago(p,1)}. No reminders set.`}</p>${paused(p)?'':acts(p)}
+  <p class="due">${paused(p)?`You’re seeing ${esc(p.name)} often. Reminders restart after ${fmt(p.often)}.`:active(p)?`${ago(p,1)}. ${p.due<=0?'Reach out today.':'Next reminder: '+fmt(p.due,'day')+'.'}`:`${ago(p,1)}. No reminders set.`}</p>${paused(p)?'':acts(p)+`<div class="row">${btn('bump',ahead(p)?'Stop prioritising':'Prioritise','sec',`data-id="${p.id}" aria-pressed="${ahead(p)}"`)}${ahead(p)?'<span class="mut">At the front of the queue</span>':''}</div>`}
   <section class="sec"><h2>Where things are</h2><div class="steps">${steps.map((s,i)=>`<button data-a="step" data-i="${i}" data-id="${p.id}" aria-pressed="${i===cur}">${s[0]}</button>`).join('')}</div>${p.plan!=null?`<p>Plan: ${fmt(p.plan)}</p>`:''}</section>
   <section class="sec"><h2>Things to ask about</h2>${p.hooks.map((k,i)=>`<div class="hk ${k.done?'dn':''}"><button data-a="hk" data-i="${i}" data-id="${p.id}" aria-pressed="${k.done}" aria-label="Done: ${esc(k.t)}" class="ck">${k.done?'✓':''}</button>${hsym(k)}<span>${esc(k.t)}<small>${k.d==null?'Next time you message':'Reminder '+fmt(k.d)}</small></span>${btn('hkx','Remove','txt',`data-i="${i}" data-id="${p.id}"`)}</div>`).join('')||'<p class="mut">Save something they mentioned and it’ll be in your next reminder.</p>'}${btn('sheet','Add something','sec','data-k="hook"')}</section>
   <section class="sec"><h2>How often</h2><p><label class="sel"><span class="vh">Rhythm</span><select id="every" data-id="${p.id}">${RH.concat(RH.some(r=>r[0]===p.every)?[]:[[p.every,rh(p.every)]]).map(r=>`<option value="${r[0]}" ${r[0]===p.every?'selected':''}>${r[1]}</option>`).join('')}<option value="c">Custom…</option></select></label></p><p><label class="sel">Best day <select id="pday" data-id="${p.id}"><option value="">Any day</option>${[1,2,3,4,5,6,0].map(d=>`<option value="${d}" ${p.pday===d?'selected':''}>${['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][d]}</option>`).join('')}</select></label></p><label class="tog"><input type="checkbox" id="close" data-id="${p.id}" ${p.close?'checked':''}> Close friend (doesn’t count towards my weekly pace)</label><label class="tog"><input type="checkbox" id="nud" data-id="${p.id}" ${p.quietly?'':'checked'}> Nudge me if they don’t reply</label>${meter()}<div class="row">${paused(p)?btn('oftx','Restart reminders now','sec',`data-id="${p.id}"`):btn('sheet','I’m seeing them often','sec','data-k="often"')}</div></section>
@@ -128,6 +131,7 @@ function sheet(){const k=ui.sheet;if(!k)return'';const p=who(ui.sid||ui.id);let 
   if(k==='stamp'){const now=STAMPS[ckey(p.city)]||'',opt=(v,l,pic)=>`<label><input type="radio" name="s" id="st-${v||'own'}" value="${v}" ${now===v?'checked':''}><span>${mstamp(p.city,'',pic)}${l}</span></label>`;t=`${esc(p.city)} stamp`;b=`<p>Everyone in ${esc(p.city)} gets the same stamp.</p><fieldset class="sp st"><legend class="vh">Picture</legend>${drawn(p.city)?opt('',esc(p.city),'own'):''}${Object.entries(SCENES).map(([v,s])=>opt(!drawn(p.city)&&v===sceneFor(p.city)?'':v,s[0],v)).join('')}${now.startsWith('data:')?opt(now,'Your photo',now):''}</fieldset><label class="btn sec">Use a photo instead<input type="file" accept="image/*" class="vh" id="sphoto"></label>`}
   if(k==='rem'){const r=S.rem[ui.g];t=`Reach out to everyone in ${esc(ui.g)}`;b=`<p>You’ll get one checklist with ${members(ui.g).length} people on it.</p><label>How often${rsel('fe',r?.every||28,1)}</label>`}
   if(k==='idea'){t='New idea';b=`<label>What?<input id="ft" name="t" required placeholder="Picnic at the park"></label><label>Type<input id="fk" name="k" placeholder="Food, outdoors, long distance"></label><label>For a person or group<select id="fg" name="g"><option value="">Anyone</option>${[...S.groups,...S.people.map(p=>p.name)].map(g=>`<option>${esc(g)}</option>`).join('')}</select></label>${symPick()}`}
+  if(k==='pri'){t='Who would you like to see sooner?';ok='Save';const l=S.people.filter(p=>!paused(p)).sort((a,b)=>ahead(b)-ahead(a)||(b.every?b.due:9999)-(a.every?a.due:9999));b=`<p>They go to the front of the queue. After that, they’re back to their usual gap.</p>${l.length>8?'<input id="mq" type="search" placeholder="Find a name" aria-label="Find a name">':''}<div class="mls">${l.map(p=>`<label class="tog" data-n="${esc(p.name.toLowerCase())}"><input type="checkbox" name="m" value="${p.id}" ${ahead(p)?'checked':''}>${ph(p)}<span>${esc(p.name)}<small>${active(p)?(p.due<=0?'Today':f(p.due,{weekday:'short',day:'numeric',month:'short'})):'No reminders'}${p.every?`, ${rh(p.every).toLowerCase()}`:''}</small></span></label>`).join('')}</div>`}
   if(k==='bulk'){t=`Rhythm for ${ui.sel.length} people`;b=`<label>How often${rsel('fe')}</label>`}
   if(k==='bulkg'){t=`Add ${ui.sel.length} people to`;b=gck()}
   if(k==='key'){t='Join your other device';ok='Join';b='<label>Your key<input id="fk" name="k" type="password" autocomplete="current-password" required placeholder="Paste it here"></label><p class="mut">Find it on the other device in Settings, under Phone and laptop.</p>'}
@@ -161,7 +165,7 @@ function draw(){
   else if(aid){const e=document.getElementById(aid);if(e){e.focus({preventScroll:true});if(ss)try{e.setSelectionRange(...ss)}catch(_){}}}
 }
 const note=m=>{undo=null;toast=m;clearTimeout(tt);tt=setTimeout(()=>{toast='';$('.toast')?.remove()},7000);draw()};
-function reached(p,t='Reached out'){p.last=0;p.log.unshift({d:0,t});p.wait=t==='Reached out'?0:null;p.nudged=false;p.plan=null;if(p.every&&!paused(p))aim(p,p.every);const k=hook(p);if(k)k.done=true;for(const g in S.rem)if(p.groups.includes(g)&&!S.rem[g].done.includes(p.id))S.rem[g].done.push(p.id)}
+function reached(p,t='Reached out'){p.last=0;p.log.unshift({d:0,t});p.wait=t==='Reached out'?0:null;p.nudged=false;p.plan=null;p.pri=null;if(p.every&&!paused(p))aim(p,p.every);const k=hook(p);if(k)k.done=true;for(const g in S.rem)if(p.groups.includes(g)&&!S.rem[g].done.includes(p.id))S.rem[g].done.push(p.id)}
 const A={
  pro:()=>{ui.pg='pro';draw();Pro.home()},
  more:()=>{ui.days=(ui.days||35)+28;draw()},fold:()=>{const o=ls.get('lylt-fold')==='1';ls.set('lylt-fold',o?'0':'1');draw()},
@@ -169,8 +173,9 @@ const A={
  go:e=>{ui.pg=e.p;ui.sel=null;if(e.p!=='people'||!wide)ui.id=null;draw()},back:()=>{ui.id=null;draw()},
  open:e=>{ui.pg='people';ui.id=e.id;draw();const d=$('.detail');if(d)d.scrollTop=0},focus:e=>{ui.focus=e.id;draw();$('.main').scrollTop=0},
  done:e=>{const p=who(e.id);act(`${p.name} is done for now`,()=>reached(p))},
+ bump:e=>{const p=who(e.id),on=!ahead(p);act(()=>`${p.name} ${on?'is next up on':'is back to'} ${p.every||on?f(p.due,{weekday:'short',day:'numeric',month:'short'}):'no reminders'}`,()=>bump(p,on))},
  snooze:e=>{ui.sid=e.id;ui.sheet='snooze';draw()},snz:e=>{const p=who(e.id);ui.sheet=null;act(`${p.name} moved to ${fmt(+e.n,'short')}`,()=>pinTo(p,+e.n))},
- skip:e=>{const p=who(e.id);act(`Skipped ${p.name} this time`,()=>{if(p.every)aim(p,p.every);else p.due=0;p.hooks.forEach(k=>{if(!k.done&&k.d!=null&&k.d<=0)k.d=null})})},
+ skip:e=>{const p=who(e.id);act(`Skipped ${p.name} this time`,()=>{p.pri=null;if(p.every)aim(p,p.every);else p.due=0;p.hooks.forEach(k=>{if(!k.done&&k.d!=null&&k.d<=0)k.d=null})})},
  tick:e=>{const p=who(e.id),r=S.rem[e.g];if(r.done.includes(e.id))act(`${p.name} is back on the list`,()=>r.done=r.done.filter(i=>i!==e.id));else act(`${p.name} ticked off`,()=>{reached(p);if(!r.done.includes(p.id))r.done.push(p.id)})},
  closegrp:e=>S.rem[e.g].every<0?act(`${e.g} is finished`,()=>{S.rem[e.g].on=false;S.rem[e.g].done=[]}):act(`${e.g} is back ${rh(S.rem[e.g].every).toLowerCase().replace('every','in').replace('once a year','in a year')}`,()=>{const r=S.rem[e.g];r.start=r.every;r.done=[]}),
  replied:e=>{const p=who(e.id);act(`${p.name} replied`,()=>{p.wait=null;p.log.unshift({d:0,t:'Replied'})})},
@@ -216,7 +221,7 @@ app.addEventListener('change',e=>{const t=e.target,v=t.value;
   if(t.id==='photo'&&t.files[0]){const id=t.dataset.id;shrink(t.files[0],300,300,x=>act('Photo added',()=>who(id).photo=x))}
   if(t.id==='pphoto'&&t.files[0])shrink(t.files[0],300,300,x=>{if(!$('#ppic'))return;pend=x;$('#ppic').innerHTML=ph({name:'Chosen photo',photo:x});$('#plab').textContent='Change photo';$('#pmsg').textContent=''},()=>{if($('#pmsg'))$('#pmsg').textContent='That photo couldn’t be opened. Try a JPEG or PNG.'});
   if(t.id==='sphoto'&&t.files[0]){const c=ckey(who(ui.sid||ui.id).city);shrink(t.files[0],150,184,x=>{ui.sheet=null;act('Stamp changed',()=>S.stamps[c]=x)})}});
-function setEvery(p,n){p.every=n;if(n&&!paused(p))aim(p,Math.max(0,p.last+n),0)}
+function setEvery(p,n){const on=ahead(p);p.every=n;if(n&&!paused(p)){aim(p,Math.max(0,p.last+n),0);if(on)bump(p,true)}}
 app.addEventListener('submit',e=>{if(ui.pg==='pro')return;e.preventDefault();const k=e.target.dataset.k,d=new FormData(e.target),v=n=>(d.get(n)||'').toString().trim(),p=who(ui.sid||ui.id);ui.sheet=null;
   const go={
    snooze:()=>v('d')&&act(`${p.name} moved to ${fmt(num(v('d')),'short')}`,()=>pinTo(p,num(v('d')))),
@@ -231,6 +236,7 @@ app.addEventListener('submit',e=>{if(ui.pg==='pro')return;e.preventDefault();con
    stamp:()=>{const c=ckey(p.city),s=v('s');act('Stamp changed',()=>{if(s)S.stamps[c]=s;else delete S.stamps[c]})},
    rem:()=>act('Group reminder saved',()=>{const n=+v('every');S.rem[ui.g]={every:n,start:0,done:S.rem[ui.g]?.on?S.rem[ui.g].done:[],on:!!n}}),
    idea:()=>v('t')&&act('Idea saved',()=>S.ideas.unshift({id:Date.now().toString(36)+uid().slice(0,4),s:v('s'),t:v('t'),k:v('k'),tag:v('g')})),
+   pri:()=>{const on=d.getAll('m'),l=S.people.filter(p=>!paused(p)&&on.includes(p.id)!==ahead(p)),up=l.filter(p=>!ahead(p));if(l.length)act(()=>up.length===1?`${up[0].name} is next up on ${fmt(up[0].due,'short')}`:up.length?`${up.length} friends brought forward`:'Back to their usual dates',()=>l.forEach(p=>bump(p,!ahead(p))))},
    bulk:()=>act('Rhythm updated',()=>{ui.sel.map(who).forEach(q=>setEvery(q,+v('every')));ui.sel=null}),
    bulkg:()=>act('Groups updated',()=>{const g=d.getAll('g');ui.sel.map(who).forEach(q=>q.groups=[...new Set([...q.groups,...g])]);ui.sel=null}),
    key:()=>{Sync.start(v('k')).then(ok=>note(ok?'Joined up':'That doesn’t look like a key. Copy it again from your other device.'))},

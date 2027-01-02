@@ -5,7 +5,7 @@ function Grid(c){
   const g={key:'',dir:1,order:[],pick:[],cmp:false},tid=(p,i)=>`tc-${p.id}-${i}`,app=document.querySelector('#app');
   const val=(k,p)=>{const v=k.get(p);return k.type==='date'?(v==null?'':c.iso(v)):v??''};
   const cell=(k,p,i)=>{const a=`id="${tid(p,i)}" data-tp="${p.id}" data-ti="${i}" aria-label="${esc(k.l)}, ${esc(p.name)}"`,v=val(k,p),off=k.off?.(p)?'disabled':'';
-    if(k.type==='check')return`<label class="tck"><input type="checkbox" ${a} ${v?'checked':''}></label>`;
+    if(k.type==='check')return`<label class="tck"><input type="checkbox" ${a} ${v?'checked':''} ${k.off?.(p)?'disabled':''}></label>`;
     if(k.type==='read')return`<span class="tro" id="${tid(p,i)}">${esc(v)}</span>`;
     if(k.type==='pick')return`<select ${a}>${k.opts(p).map(o=>`<option value="${esc(o[0])}" ${String(o[0])===String(v)?'selected':''}>${esc(o[1])}</option>`).join('')}</select>`;
     return`<input type="${k.type||'text'}" ${a} ${off} value="${esc(v)}" ${k.type==='date'?`min="${k.min==null?'':c.iso(k.min)}" max="${c.iso(k.max)}"`:`autocomplete="off" placeholder="${esc(k.ph||'')}"`}>`};
@@ -22,7 +22,7 @@ function Grid(c){
   const where=()=>{const w=app.querySelector('.tbw');return w?[w.scrollLeft,w.scrollTop]:[0,0]};g.keep=()=>{const s=where();return()=>{const w=app.querySelector('.tbw');if(w){w.scrollLeft=s[0];w.scrollTop=s[1]}}};
   const person=id=>c.all().find(p=>p.id===id);
   // put saved values back into one person's row, leaving alone the cell being typed in
-  const show=(id,typing)=>{const p=person(id);if(p)c.cols().forEach((k,i)=>{const e=document.getElementById(tid(p,i));if(!e||e===typing)return;if(k.type==='check')e.checked=!!k.get(p);else if(k.type==='read')e.textContent=val(k,p);else{const v=String(val(k,p));if(e.value!==v)e.value=v;if(k.off)e.disabled=k.off(p)}})};
+  const show=(id,typing)=>{const p=person(id);if(p)c.cols().forEach((k,i)=>{const e=document.getElementById(tid(p,i));if(!e||e===typing)return;if(k.type==='check'){e.checked=!!k.get(p);e.disabled=!!k.off?.(p)}else if(k.type==='read')e.textContent=val(k,p);else{const v=String(val(k,p));if(e.value!==v)e.value=v;if(k.off)e.disabled=k.off(p)}})};
   app.addEventListener('change',e=>{const t=e.target;if(!c.on())return;
     if(t.dataset.tpick){const i=t.dataset.tpick;g.pick=t.checked?[...g.pick,i]:g.pick.filter(x=>x!==i);return c.redraw()}
     if(!t.dataset.tp)return;const p=person(t.dataset.tp),k=c.cols()[t.dataset.ti];if(!p||!k)return;let v=k.type==='check'?t.checked:t.value.trim();

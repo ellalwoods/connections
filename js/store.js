@@ -9,7 +9,7 @@ const Store=(()=>{
   const add=(o,k,n)=>{if(o[k]!=null)o[k]+=n};
   // move a record's dates by n days
   function shift(id,v,n){if(!n||v==null)return v;
-    if(id[0]==='p'){for(const k of['last','due','want','pin','nb','often','wait','plan'])add(v,k,n);v.hooks.forEach(h=>add(h,'d',n));v.log.forEach(l=>add(l,'d',n))}
+    if(id[0]==='p'){for(const k of['last','due','want','pri','pin','nb','often','wait','plan'])add(v,k,n);v.hooks.forEach(h=>add(h,'d',n));v.log.forEach(l=>add(l,'d',n))}
     if(id==='x:rem')for(const g in v)add(v[g],'start',n);
     if(id==='x:low')for(const p in v)v[p]=v[p].map(d=>d+n);
     return v}
@@ -41,7 +41,7 @@ const Store=(()=>{
   O.commit=(S,auto)=>{snap=write(snap,text(split(S)),auto)};
   // The professional side: c: contacts, h: their photos, a: applications, y: groups and settings. Never mixed with friends.
   const PRO='chay',PSET={nudge:14,warn:2,lead:3,quiet:[0,6],sign:''};let psnap={};
-  function pshift(id,v,n){if(!n||v==null)return v;if(id[0]==='c'){for(const k of['last','due','want','pin','nb','wait','thanks'])add(v,k,n);if(v.plan)add(v.plan,'d',n);v.next.forEach(x=>add(x,'d',n));v.log.forEach(l=>add(l,'d',n))}if(id[0]==='a')add(v,'d',n);return v}
+  function pshift(id,v,n){if(!n||v==null)return v;if(id[0]==='c'){for(const k of['last','due','want','pri','pin','nb','wait','thanks'])add(v,k,n);if(v.plan)add(v.plan,'d',n);v.next.forEach(x=>add(x,'d',n));v.log.forEach(l=>add(l,'d',n))}if(id[0]==='a')add(v,'d',n);return v}
   const psplit=P=>{const o={'y:groups':P.groups,'y:set':P.set};for(const c of P.people){const{photo,...r}=c;o['c:'+c.id]=r;if(photo)o['h:'+c.id]=photo}for(const a of P.apps)o['a:'+a.id]=a;return o};
   O.pro={state(){const P={people:[],apps:[],groups:['Clerkship','Mentors','Alumni'],set:{...PSET}},photo={};
     for(const[id,r]of recs){if(r.v==null||!PRO.includes(id[0]))continue;const v=pshift(id,structuredClone(r.v),r.day-O.today),k=id.slice(2);
