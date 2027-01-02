@@ -23,12 +23,12 @@ const lit=s=>`'${String(s).replace(/'/g,"''")}'`;
   ok('every drawn face has its colours',await A.evaluate(()=>Array.from({length:500},(_,i)=>face({name:'N'+i})+mstamp('C'+i)).every(s=>!/undefined|NaN/.test(s))));
   await go(A,'people');await A.fill('#q','alex');await A.click('.ppl button');await A.click('[data-k=hook]');await A.fill('#fh','Flight to Rome');await A.selectOption('#fw','7');await save(A);
   ok('plane picked for a flight',await A.evaluate(()=>guess('Flight to Rome'))==='plane');
-  await A.selectOption('#every','120');ok('every 4 months',(await who(A,'Alex')).every===120&&(await who(A,'Alex')).due>=120);await A.selectOption('#every','60');ok('every 2 months',(await who(A,'Alex')).every===60);
+  await A.selectOption('#every','120');ok('every 4 months',(await who(A,'Alex')).every===120&&(await who(A,'Alex')).due>=90&&(await who(A,'Alex')).due<=122);await A.selectOption('#every','60');ok('every 2 months',(await who(A,'Alex')).every===60);
   await A.selectOption('#every','14');await A.selectOption('#pday','2');let al=await who(A,'Alex');ok('best day respected',await A.evaluate(d=>dayDate(Store.today+d).getDay(),al.due)===2);
-  await A.check('#close');await A.click('.acts [data-a=done]');al=await who(A,'Alex');ok('done sets next turn',al.last===0&&al.due>=14);
+  await A.check('#close');await A.click('.acts [data-a=done]');al=await who(A,'Alex');ok('done sets next turn',al.last===0&&al.want===14&&al.due>=5&&al.due<=21);
   await A.setInputFiles('#photo',path.join(ROOT,'icons/icon-512.png'));await A.waitForFunction(()=>Store.state().people.some(p=>p.photo));
   // days pass
-  await A.clock.setFixedTime(new Date('2027-03-07T09:00:00'));await A.enter();const a2=await who(A,'Alex');ok('three days later, dates moved',a2.last===-3&&a2.due===al.due-3&&a2.hooks[0].d===4);ok('photo kept',!!a2.photo);
+  await A.clock.setFixedTime(new Date('2027-03-07T09:00:00'));await A.enter();const a2=await who(A,'Alex');ok('three days later, dates moved',a2.last===-3&&a2.want===al.want-3&&a2.due>0&&a2.hooks[0].d===4);ok('photo kept',!!a2.photo);
   // sync
   await go(A,'settings');await A.click('[data-a=newkey]');await idle(A);const key=await A.evaluate(()=>Sync.key);ok('key shape',/^(\w{5}-){4}\w{5}$/.test(key));
   const B=await device(1280,860);await B.clock.setFixedTime(new Date('2027-03-08T09:00:00'));await B.enter();await go(B,'settings');await B.click('[data-k=key]');await B.fill('#fk','nope');await save(B);ok('bad key refused',await B.evaluate(()=>Sync.key===null));
@@ -40,7 +40,8 @@ const lit=s=>`'${String(s).replace(/'/g,"''")}'`;
   // offline then back
   await B.context().setOffline(true);await B.click('.acts [data-a=done]');await B.waitForFunction(()=>/Offline/.test(Sync.status()));await B.context().setOffline(false);await idle(B);await A.evaluate(()=>Sync.run());await idle(A);ok('offline change arrives later',(await who(A,'Kit')).last===1||(await who(A,'Kit')).last===0||(await who(A,'Kit')).log[0].t==='Reached out');
   await B.click('[data-a=undo]');await idle(B);ok('undo syncs too',(await who(B,'Kit')).log.length===1);
-  const raw=await sql('select string_agg(id||body,\' \') from lylt_items');ok('database holds only scrambled text',!/Alex|Rome|Paris|Copenhagen/.test(raw+seen)&&raw.length>1000);ok('key never sent',!seen.includes(key)&&!seen.includes(key.replace(/-/g,'')));
+  const raw=await sql('select string_agg(id||body,\' \') from lylt_items');const rows=(await sql('select body from lylt_items')).split('\n'),plain=/"(name|city|log|hooks|people|v|day)"|Copenhagen/;
+  ok('database holds only scrambled text',rows.length>5&&rows.every(r=>/^[A-Za-z0-9+/=]+$/.test(r)&&!plain.test(Buffer.from(r,'base64').toString('latin1')))&&!/Copenhagen|"name"|Friend 1/.test(raw+seen)&&raw.length>1000);ok('key never sent',!seen.includes(key)&&!seen.includes(key.replace(/-/g,'')));
   const C=await device(390,800);await C.enter();await go(C,'settings');await C.evaluate(()=>Sync.start(Sync.make()));await idle(C);ok('a different key sees nothing',(await st(C)).people.length===0);
   // group, ideas, low week, backup
   await go(A,'people');await A.fill('#q','');await A.click('[data-a=selon]');for(let i=0;i<3;i++)await A.locator('.ppl button').nth(i).click();await A.click('[data-k=bulkg]');await A.check('.sheet [value=Exchange]');await save(A);await A.selectOption('#grp','Exchange');await A.click('[data-k=rem]');await A.selectOption('#fe','-1');await save(A);await go(A,'today');ok('group box shows',await A.locator('.ckr').count()===3);await A.click('.ckr >> nth=0');ok('ticking counts',/1 of 3/.test(await A.textContent('.cnt')));await A.click('[data-a=closegrp]');ok('one-off group finishes',await A.locator('.gp').count()===0);

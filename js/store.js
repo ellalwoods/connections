@@ -9,7 +9,7 @@ const Store=(()=>{
   const add=(o,k,n)=>{if(o[k]!=null)o[k]+=n};
   // move a record's dates by n days
   function shift(id,v,n){if(!n||v==null)return v;
-    if(id[0]==='p'){for(const k of['last','due','often','wait','plan'])add(v,k,n);v.hooks.forEach(h=>add(h,'d',n));v.log.forEach(l=>add(l,'d',n))}
+    if(id[0]==='p'){for(const k of['last','due','want','pin','nb','often','wait','plan'])add(v,k,n);v.hooks.forEach(h=>add(h,'d',n));v.log.forEach(l=>add(l,'d',n))}
     if(id==='x:rem')for(const g in v)add(v[g],'start',n);
     if(id==='x:low')for(const p in v)v[p]=v[p].map(d=>d+n);
     return v}
@@ -30,20 +30,24 @@ const Store=(()=>{
       if(id[0]==='p')S.people.push(v);else if(id[0]==='f')photo[k]=v;else if(id[0]==='i')S.ideas.push(v);else if(k==='set')S.set={...SET,...v};else S[k]=v}
     for(const p of S.people){if(photo[p.id])p.photo=photo[p.id];if(p.often!=null&&p.often<0){p.last=Math.max(p.last,p.often);p.often=null}}
     S.ideas.sort((a,b)=>a.id<b.id?1:-1);snap=text(split(S));return S};
-  const write=(old,now)=>{let n=0;
+  // Dates the planner shuffled by itself (only "due" differs, or auto is set) barely move a record's time on,
+  // so they still sync but can never win over something really done on another device.
+  const nodue=t=>{const o=JSON.parse(t);delete o.due;return JSON.stringify(o)};
+  const shuffled=(id,a,b)=>'pc'.includes(id[0])&&a!==undefined&&b!==undefined&&nodue(a)===nodue(b);
+  const write=(old,now,auto)=>{let n=0;
     for(const id of new Set([...Object.keys(old),...Object.keys(now)])){if(old[id]===now[id])continue;n++;
-      put(id,{m:Math.max(Date.now(),(recs.get(id)?.m||0)+1),day:O.today,v:now[id]===undefined?null:JSON.parse(now[id]),s:false})}
+      const m=recs.get(id)?.m||0;put(id,{m:m&&(auto||shuffled(id,old[id],now[id]))?m+1+Math.floor(Math.random()*999):Math.max(Date.now(),m+1),day:O.today,v:now[id]===undefined?null:JSON.parse(now[id]),s:false})}
     if(n)O.onwrite();return now};
-  O.commit=S=>{snap=write(snap,text(split(S)))};
+  O.commit=(S,auto)=>{snap=write(snap,text(split(S)),auto)};
   // The professional side: c: contacts, h: their photos, a: applications, y: groups and settings. Never mixed with friends.
   const PRO='chay',PSET={nudge:14,warn:2,lead:3,quiet:[0,6],sign:''};let psnap={};
-  function pshift(id,v,n){if(!n||v==null)return v;if(id[0]==='c'){for(const k of['last','due','wait','thanks'])add(v,k,n);if(v.plan)add(v.plan,'d',n);v.next.forEach(x=>add(x,'d',n));v.log.forEach(l=>add(l,'d',n))}if(id[0]==='a')add(v,'d',n);return v}
+  function pshift(id,v,n){if(!n||v==null)return v;if(id[0]==='c'){for(const k of['last','due','want','pin','nb','wait','thanks'])add(v,k,n);if(v.plan)add(v.plan,'d',n);v.next.forEach(x=>add(x,'d',n));v.log.forEach(l=>add(l,'d',n))}if(id[0]==='a')add(v,'d',n);return v}
   const psplit=P=>{const o={'y:groups':P.groups,'y:set':P.set};for(const c of P.people){const{photo,...r}=c;o['c:'+c.id]=r;if(photo)o['h:'+c.id]=photo}for(const a of P.apps)o['a:'+a.id]=a;return o};
   O.pro={state(){const P={people:[],apps:[],groups:['Clerkship','Mentors','Alumni'],set:{...PSET}},photo={};
     for(const[id,r]of recs){if(r.v==null||!PRO.includes(id[0]))continue;const v=pshift(id,structuredClone(r.v),r.day-O.today),k=id.slice(2);
       if(id[0]==='c')P.people.push(v);else if(id[0]==='h')photo[k]=v;else if(id[0]==='a')P.apps.push(v);else if(k==='set')P.set={...PSET,...v};else if(k==='groups')P.groups=v}
     for(const c of P.people)if(photo[c.id])c.photo=photo[c.id];psnap=text(psplit(P));return P},
-    commit(P){psnap=write(psnap,text(psplit(P)))}};
+    commit(P,auto){psnap=write(psnap,text(psplit(P)),auto)}};
   // a record from another device: the newest change wins
   O.merge=(id,r)=>{const mine=recs.get(id);if(mine&&mine.m>=r.m)return false;put(id,{...r,s:true});return true};
   O.synced=(id,m)=>{const r=recs.get(id);if(r&&r.m===m)put(id,{...r,s:true})};

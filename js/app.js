@@ -14,7 +14,7 @@ function fmt(n,k){
 const h=(t,d=null)=>({t,d,done:false});
 let S,ui={pg:'door',q:'',g:'',sort:'due',id:null,focus:null,sheet:null,sel:null,ik:''},undo=null,toast='',tt;
 const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
-const save=()=>Store.commit(S);
+const save=auto=>Store.commit(S,auto);
 const who=id=>S.people.find(p=>p.id===id);
 const paused=p=>p.often!=null&&p.often>=0;
 const RH=[[7,'Every week'],[14,'Every 2 weeks'],[21,'Every 3 weeks'],[28,'Every month'],[42,'Every 6 weeks'],[60,'Every 2 months'],[90,'Every 3 months'],[120,'Every 4 months'],[182,'Every 6 months'],[365,'Once a year'],[0,'No reminders']];
@@ -31,12 +31,19 @@ const load=()=>{let n=S.people.reduce((a,p)=>a+(p.every&&!paused(p)&&!p.close?7/
 const uid=()=>[...crypto.getRandomValues(new Uint8Array(8))].map(b=>b.toString(36).padStart(2,'0')).join('');
 const members=g=>S.people.filter(p=>p.groups.includes(g));
 const active=p=>p.every&&!paused(p);
-function place(n,p){ // spread out: quietest of the next few days, avoiding rest days
-  if(p&&p.pday!=null){while(DAY(n).getDay()!==p.pday)n++;return n}
-  let best=n,b=99;for(let i=0;i<4;i++){const d=n+i;if(S.set.quiet.includes(DAY(d).getDay()))continue;const c=S.people.filter(p=>active(p)&&p.due===d).length+i*.4;if(c<b){b=c;best=d}}return best}
+// Dates: aim says when someone should ideally come up next, pinTo is a day you chose, and tidy lets the planner settle everyone
+const aim=(p,n,set=1)=>{p.want=p.due=n;p.pin=p.nb=null;if(set)p.set=1};
+const pinTo=(p,n)=>{S.people.forEach(q=>{if(q.pin===n)q.pin=null});p.want=p.due=p.pin=n;p.nb=null;p.set=1};
+const lay=(days,still)=>{const on=new Set(S.people.flatMap(p=>p.hooks.filter(k=>!k.done&&k.d>0).map(k=>k.d)));
+  return Plan.run({people:S.people.filter(active).map(p=>({id:p.id,every:p.every,due:p.due,want:p.want,pin:p.pin,pday:p.pday,nb:p.nb,fresh:isNew(p)&&!p.set})),rest,wday:n=>DAY(n).getDay(),busy:n=>on.has(n),days,still})};
+function tidy(calm){const a=S.people.filter(active);if(S.low&&Object.values(S.low).every(x=>x[1]<=0))S.low=null;
+  a.forEach(p=>{if(p.want==null){p.want=p.due;if(isNew(p)&&p.due>0)p.due=null}}); // from before there was a planner
+  if(calm&&Plan.settled(a,rest,n=>DAY(n).getDay()))return;
+  const r=lay(42);a.forEach(p=>{p.due=r.turns.get(p.id)[0];if(p.pin!=null&&p.pin!==p.due)p.pin=null;if(p.nb!=null&&p.nb<=0)p.nb=null})}
+const full=()=>S.people.filter(active).reduce((n,p)=>n+7/p.every,0)>(7-S.set.quiet.length)*.95;
 const dueNow=()=>S.people.filter(p=>(active(p)&&p.due<=0)||(!paused(p)&&p.hooks.some(k=>!k.done&&k.d!=null&&k.d<=0))).sort((a,b)=>a.last-b.last);
 function snap(msg){undo=undo_;toast=msg;clearTimeout(tt);tt=setTimeout(()=>{toast='';const t=$('.toast');if(t)t.remove()},7000)}
-let undo_=null,undoP=null;const act=(msg,fn)=>{undoP=null;undo_=JSON.stringify(S);fn();save();snap(msg);draw()};
+let undo_=null,undoP=null;const act=(msg,fn)=>{undoP=null;undo_=JSON.stringify(S);fn();tidy();save();snap(msg);draw()};
 const btn=(a,t,c='',o='')=>`<button class="btn ${c}" data-a="${a}" ${o}>${t}</button>`;
 const acts=p=>`<div class="acts">${btn('done','Done','pri',`data-id="${p.id}"`)}${btn('snooze','Snooze','sec',`data-id="${p.id}"`)}${btn('skip','Skip','sec',`data-id="${p.id}"`)}</div>`;
 const waiting=()=>S.people.filter(p=>p.wait!=null&&S.set.nudge&&!p.quietly&&-p.wait>=S.set.nudge&&!p.nudged);
@@ -53,9 +60,7 @@ const head=(t,r='')=>`<div class="hd"><h1>${t}</h1>${r}</div>`;
 function today(){const d=dueNow();let F=d.find(p=>p.id===ui.focus)||d[0];
   return head(fmt(0,'long'),`<button class="hm" data-a="go" data-p="door" aria-label="Switch between friends and professional">${logo()}</button>`)+(S.low?'<p class="lowb">Low energy week is on. Regular reminders have moved back a week. '+btn('low','End it early','txt')+'</p>':'')+T.today({f:F,rest:d.filter(p=>p!==F),bd:bds(14),nx:up()},X)}
 const rest=n=>S.set.quiet.includes(DAY(n).getDay());
-// every day a person comes up between now and N, following their rhythm
-const turns=(p,N)=>{if(!active(p))return[];const o=[Math.max(0,p.due)];for(let d=o[0]+p.every;d<=N;d+=p.every){while(rest(d))d++;o.push(d)}return o};
-function soon(){const N=ui.days||35,tn=S.people.map(p=>[p,turns(p,N)]),bb=bds(N);let o='';
+function soon(){const N=ui.days||35,tn=[...lay(N,true).turns].map(([id,d])=>[who(id),d.map(n=>Math.max(0,n))]),bb=bds(N);let o='';
  for(let n=0;n<N;n++){const a=tn.filter(t=>t[1].includes(n)).map(t=>[t[0],t[1][0]===n]),b=bb.filter(p=>p.b===n),k=S.people.flatMap(p=>p.hooks.filter(q=>!q.done&&q.d===n).map(q=>[p,q])),g=Object.keys(S.rem).filter(g=>S.rem[g].on&&n>0&&S.rem[g].start===n),none=!(a.length+b.length+k.length+g.length);
   if(!n||DAY(n).getDate()===1)o+=`${n?'</div>':''}<h2 class="mth">${f(n,{month:'long',year:'numeric'})}</h2><div class="days">`;
   o+=`<section class="day ${n?'':'now'} ${none?'none':''}"><h2><span>${n?f(n,{weekday:'short'}):'Today'}</span><b>${DAY(n).getDate()}</b></h2><div>${a.map(([p,first])=>`<div class="di">${ph(p)}<button class="lnk" data-a="open" data-id="${p.id}">${esc(p.name)}</button><span>${first?line(p):rh(p.every)}</span>${first?btn('snooze','Move','txt',`data-id="${p.id}"`):''}</div>`).join('')}${b.map(p=>`<div class="di bdy">${sym('cake')}<button class="lnk" data-a="open" data-id="${p.id}">${esc(p.name)}’s birthday</button></div>`).join('')}${k.map(([p,q])=>`<div class="di">${hsym(q)}<button class="lnk" data-a="open" data-id="${p.id}">${esc(p.name)}</button><span>${esc(q.t)}</span></div>`).join('')}${g.map(x=>`<div class="di">${sym('chat')}<b>${esc(x)}</b><span>Group reminder</span></div>`).join('')}${none?`<p class="mut">${rest(n)?'Rest day':'Nothing on'}</p>`:''}</div></section>`}
@@ -67,16 +72,16 @@ const WD=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'
 // the spreadsheet: what each column shows, and what changing it does
 const COLS=()=>[{k:'name',l:'Name',need:1,get:p=>p.name,set:(p,v)=>p.name=v},
   {k:'every',l:'How often',type:'pick',opts:p=>RH.concat(RH.some(r=>r[0]===p.every)?[]:[[p.every,rh(p.every)]]),get:p=>p.every,set:(p,v)=>setEvery(p,+v)},
-  {k:'last',l:'Last spoke',type:'date',max:0,min:-9000,get:p=>isNew(p)?null:Math.min(0,p.last),set:(p,v)=>{p.last=v;p.log=p.log.filter(l=>l.x!==Store.today);p.log.push({d:v,t:'Caught up',x:Store.today});p.log.sort((a,b)=>b.d-a.d);if(p.every&&!paused(p))p.due=place(Math.max(1,v+p.every),p)}},
-  {k:'due',l:'Next reminder',type:'date',min:0,max:1500,off:p=>!active(p),get:p=>active(p)?Math.max(0,p.due):null,set:(p,v)=>p.due=v},
-  {k:'pday',l:'Best day',type:'pick',opts:()=>[['','Any day'],...[1,2,3,4,5,6,0].map(d=>[d,WD[d]])],get:p=>p.pday??'',set:(p,v)=>{p.pday=v===''?null:+v;if(p.pday!=null&&p.due>0)p.due=place(p.due,p)}},
+  {k:'last',l:'Last spoke',type:'date',max:0,min:-9000,get:p=>isNew(p)?null:Math.min(0,p.last),set:(p,v)=>{p.last=v;p.log=p.log.filter(l=>l.x!==Store.today);p.log.push({d:v,t:'Caught up',x:Store.today});p.log.sort((a,b)=>b.d-a.d);if(p.every&&!paused(p))aim(p,Math.max(1,v+p.every))}},
+  {k:'due',l:'Next reminder',type:'date',min:0,max:1500,off:p=>!active(p),get:p=>active(p)?Math.max(0,p.due):null,set:pinTo},
+  {k:'pday',l:'Best day',type:'pick',opts:()=>[['','Any day'],...[1,2,3,4,5,6,0].map(d=>[d,WD[d]])],get:p=>p.pday??'',set:(p,v)=>{p.pday=v===''?null:+v;if(active(p)&&p.due>0)p.due=null}},
   {k:'city',l:'City',get:p=>p.city,set:(p,v)=>p.city=v},{k:'bday',l:'Birthday',ph:'14 March',read:readDay,get:p=>p.bday?bdt(p.bday):'',set:(p,v)=>p.bday=v},
   {k:'close',l:'Close friend',type:'check',get:p=>!!p.close,set:(p,v)=>p.close=v},{k:'nud',l:'Nudge if no reply',type:'check',get:p=>!p.quietly,set:(p,v)=>p.quietly=!v},
   ...S.groups.map(g=>({k:'g:'+g,l:g,type:'check',get:p=>p.groups.includes(g),set:(p,v)=>p.groups=v?[...p.groups,g]:p.groups.filter(x=>x!==g)})),
   {k:'ask',l:'To ask about',type:'read',get:p=>p.hooks.filter(k=>!k.done).map(k=>k.t).join(', ')}];
 const match=()=>S.people.filter(p=>(!ui.g||p.groups.includes(ui.g))&&(p.name+' '+(p.city||'')).toLowerCase().includes(ui.q.toLowerCase()));
 // save a change without redrawing the page, so typing isn't interrupted
-const edit=(msg,fn)=>{undoP=null;undo_=JSON.stringify(S);fn();save();snap(msg);$('.toast')?.remove();app.insertAdjacentHTML('beforeend',bread())};
+const edit=(msg,fn)=>{undoP=null;undo_=JSON.stringify(S);fn();tidy();save();snap(msg);$('.toast')?.remove();app.insertAdjacentHTML('beforeend',bread())};
 const bread=()=>`<div class="toast" role="status"><span>${esc(toast)}</span>${undo?'<button data-a="undo">Undo</button>':''}</div>`;
 const grid=Grid({on:()=>ui.pg==='people'&&ui.tbl,all:()=>S.people,rows:match,cols:COLS,pic:p=>ph(p),open:id=>A.open({id}),edit,redraw:()=>draw(),iso,num});
 ui.tbl=ls.get('lylt-table')==='1';
@@ -94,13 +99,13 @@ function person(p){if(!p)return'<p class="mut pick">Choose someone to see their 
   <section class="sec"><h2>How often</h2><p><label class="sel"><span class="vh">Rhythm</span><select id="every" data-id="${p.id}">${RH.concat(RH.some(r=>r[0]===p.every)?[]:[[p.every,rh(p.every)]]).map(r=>`<option value="${r[0]}" ${r[0]===p.every?'selected':''}>${r[1]}</option>`).join('')}<option value="c">Custom…</option></select></label></p><p><label class="sel">Best day <select id="pday" data-id="${p.id}"><option value="">Any day</option>${[1,2,3,4,5,6,0].map(d=>`<option value="${d}" ${p.pday===d?'selected':''}>${['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][d]}</option>`).join('')}</select></label></p><label class="tog"><input type="checkbox" id="close" data-id="${p.id}" ${p.close?'checked':''}> Close friend (doesn’t count towards my weekly pace)</label><label class="tog"><input type="checkbox" id="nud" data-id="${p.id}" ${p.quietly?'':'checked'}> Nudge me if they don’t reply</label>${meter()}<div class="row">${paused(p)?btn('oftx','Restart reminders now','sec',`data-id="${p.id}"`):btn('sheet','I’m seeing them often','sec','data-k="often"')}</div></section>
   <section class="sec"><h2>About</h2><dl><dt>Groups</dt><dd>${S.groups.map(g=>`<button class="chip" data-a="tg" data-g="${esc(g)}" data-id="${p.id}" aria-pressed="${p.groups.includes(g)}">${esc(g)}</button>`).join('')}<button class="chip" data-a="sheet" data-k="group" data-id="${p.id}">+ New group</button></dd><dt>Birthday</dt><dd>${p.bday?new Intl.DateTimeFormat('en-AU',{day:'numeric',month:'long'}).format(new Date(2028,p.bday.slice(0,2)-1,+p.bday.slice(3))):'Not added'}</dd><dt>City</dt><dd>${esc(p.city||'Not added')}</dd></dl><div class="row">${btn('sheet','Edit details','sec','data-k="edit"')}${btn('sheet','Remove','txt','data-k="del"')}</div></section>
   <section class="sec"><h2>History</h2><ol class="log">${p.log.map(l=>`<li><b>${esc(l.t)}</b><span>${l.d>=0?'Today':fmt(l.d)}</span></li>`).join('')}</ol></section></article>`}
-const meter=()=>{const n=load(),w=S.set.warn;return`<div class="meter ${n>w?'over':''}"><i style="width:${Math.min(100,n/(w*1.5)*100)}%"></i><u style="left:${100/1.5}%"></u></div><p class="mut">${n>w?`Heads up: that’s about ${n.toFixed(1)} messages a week. You wanted around ${w}.`:`About ${n.toFixed(1)} messages a week in total, within your ${w}.`}</p>`};
+const meter=()=>{const n=load(),w=S.set.warn;return`<div class="meter ${n>w?'over':''}"><i style="width:${Math.min(100,n/(w*1.5)*100)}%"></i><u style="left:${100/1.5}%"></u></div><p class="mut">${n>w?`Heads up: that’s about ${n.toFixed(1)} messages a week. You wanted around ${w}.`:`About ${n.toFixed(1)} messages a week in total, within your ${w}.`}${full()?' That’s more than one person a day, so gaps will stretch, starting with the longest.':''}</p>`};
 function ideas(){const k=[...new Set(S.ideas.map(i=>i.k))].filter(Boolean),a=S.ideas.filter(i=>!ui.ik||i.k===ui.ik);
   return head('Catch-up ideas',btn('sheet','Add','pri','data-k="idea"'))+`<div class="chips">${['',...k].map(c=>`<button class="chip" data-a="ik" data-g="${esc(c)}" aria-pressed="${ui.ik===c}">${esc(c||'All')}</button>`).join('')}</div><div class="idl">${a.map(i=>`<div class="idea ${i.done?'dn':''}">${hsym({s:i.s,t:i.t+' '+(i.k||'')})}<h2>${esc(i.t)}</h2><p>${esc(i.k||'')}${i.tag?`<span class="tag">${esc(i.tag)}</span>`:''}</p><div class="row">${btn('idone',i.done?'Do it again':'Did it','sec',`data-id="${i.id}"`)}${btn('idel','Remove','txt',`data-id="${i.id}"`)}</div></div>`).join('')}</div>`}
 function settings(){const s=S.set,W=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],k=Sync.key;
   return head('Settings')+`<div class="sets"><section class="sec"><h2>Phone and laptop</h2><p id="sync">${esc(Sync.status())}</p>${k?`<div class="row">${btn('copykey','Copy my key','sec')}${btn('syncnow','Sync now','sec')}${btn('sheet','Stop syncing here','txt','data-k="unsync"')}</div><p class="mut">Paste this key on your other device to join them up. Keep a copy in your passwords app: without it, nobody can open your lists, including you. It covers both friends and professional.</p>`:`<div class="row">${btn('newkey','Start syncing','pri')}${btn('sheet','I already have a key','sec','data-k="key"')}</div>`}</section>
   <section class="sec"><h2>Low energy week</h2><p>${S.low?'On. Regular reminders moved back a week. Birthdays stayed put.':'Moves regular reminders back a week. Birthdays stay put.'}</p>${btn('low',S.low?'End it early':'Start a low energy week',S.low?'sec':'pri')}</section>
-  <section class="sec"><h2>Pace</h2>${meter()}<label class="sel">Warn me above <input type="number" id="warn" min="1" max="30" value="${s.warn}"> a week</label><p>Rest days</p><div class="chips">${W.map((d,i)=>`<button class="chip" data-a="quiet" data-i="${i}" aria-pressed="${s.quiet.includes(i)}">${d}</button>`).join('')}</div></section>
+  <section class="sec"><h2>Pace</h2>${meter()}<label class="sel">Warn me above <input type="number" id="warn" min="1" max="30" value="${s.warn}"> a week</label><p class="mut">You’ll get one person a day at most. Longer gaps move around to fit.</p><p>Rest days</p><div class="chips">${W.map((d,i)=>`<button class="chip" data-a="quiet" data-i="${i}" aria-pressed="${s.quiet.includes(i)}">${d}</button>`).join('')}</div></section>
   <section class="sec"><h2>If they don’t reply</h2><label class="sel">Nudge me once <select id="nudge">${[[0,'never'],[3,'after 3 days'],[7,'after a week'],[14,'after 2 weeks']].map(n=>`<option value="${n[0]}" ${n[0]===s.nudge?'selected':''}>${n[1]}</option>`).join('')}</select></label></section>
   <section class="sec"><h2>Backup</h2><p>Save everything to a file, or bring it back from one.</p><div class="row">${btn('backup','Save a copy','sec')}<label class="btn sec">Restore a copy<input type="file" class="vh" id="restore" accept="application/json,.json"></label></div></section></div>`}
 // ---------- sheets
@@ -156,7 +161,7 @@ function draw(){
   else if(aid){const e=document.getElementById(aid);if(e){e.focus({preventScroll:true});if(ss)try{e.setSelectionRange(...ss)}catch(_){}}}
 }
 const note=m=>{undo=null;toast=m;clearTimeout(tt);tt=setTimeout(()=>{toast='';$('.toast')?.remove()},7000);draw()};
-function reached(p,t='Reached out'){p.last=0;p.log.unshift({d:0,t});p.wait=t==='Reached out'?0:null;p.nudged=false;p.plan=null;if(p.every&&!paused(p))p.due=place(p.every,p);const k=hook(p);if(k)k.done=true;for(const g in S.rem)if(p.groups.includes(g)&&!S.rem[g].done.includes(p.id))S.rem[g].done.push(p.id)}
+function reached(p,t='Reached out'){p.last=0;p.log.unshift({d:0,t});p.wait=t==='Reached out'?0:null;p.nudged=false;p.plan=null;if(p.every&&!paused(p))aim(p,p.every);const k=hook(p);if(k)k.done=true;for(const g in S.rem)if(p.groups.includes(g)&&!S.rem[g].done.includes(p.id))S.rem[g].done.push(p.id)}
 const A={
  pro:()=>{ui.pg='pro';draw();Pro.home()},
  more:()=>{ui.days=(ui.days||35)+28;draw()},fold:()=>{const o=ls.get('lylt-fold')==='1';ls.set('lylt-fold',o?'0':'1');draw()},
@@ -164,8 +169,8 @@ const A={
  go:e=>{ui.pg=e.p;ui.sel=null;if(e.p!=='people'||!wide)ui.id=null;draw()},back:()=>{ui.id=null;draw()},
  open:e=>{ui.pg='people';ui.id=e.id;draw();const d=$('.detail');if(d)d.scrollTop=0},focus:e=>{ui.focus=e.id;draw();$('.main').scrollTop=0},
  done:e=>{const p=who(e.id);act(`${p.name} is done for now`,()=>reached(p))},
- snooze:e=>{ui.sid=e.id;ui.sheet='snooze';draw()},snz:e=>{const p=who(e.id);ui.sheet=null;act(`${p.name} moved to ${fmt(+e.n,'short')}`,()=>p.due=+e.n)},
- skip:e=>{const p=who(e.id);act(`Skipped ${p.name} this time`,()=>{p.due=p.every?place(p.every,p):0;p.hooks.forEach(k=>{if(!k.done&&k.d!=null&&k.d<=0)k.d=null})})},
+ snooze:e=>{ui.sid=e.id;ui.sheet='snooze';draw()},snz:e=>{const p=who(e.id);ui.sheet=null;act(`${p.name} moved to ${fmt(+e.n,'short')}`,()=>pinTo(p,+e.n))},
+ skip:e=>{const p=who(e.id);act(`Skipped ${p.name} this time`,()=>{if(p.every)aim(p,p.every);else p.due=0;p.hooks.forEach(k=>{if(!k.done&&k.d!=null&&k.d<=0)k.d=null})})},
  tick:e=>{const p=who(e.id),r=S.rem[e.g];if(r.done.includes(e.id))act(`${p.name} is back on the list`,()=>r.done=r.done.filter(i=>i!==e.id));else act(`${p.name} ticked off`,()=>{reached(p);if(!r.done.includes(p.id))r.done.push(p.id)})},
  closegrp:e=>S.rem[e.g].every<0?act(`${e.g} is finished`,()=>{S.rem[e.g].on=false;S.rem[e.g].done=[]}):act(`${e.g} is back ${rh(S.rem[e.g].every).toLowerCase().replace('every','in').replace('once a year','in a year')}`,()=>{const r=S.rem[e.g];r.start=r.every;r.done=[]}),
  replied:e=>{const p=who(e.id);act(`${p.name} replied`,()=>{p.wait=null;p.log.unshift({d:0,t:'Replied'})})},
@@ -174,7 +179,7 @@ const A={
  step:e=>{const p=who(e.id),i=+e.i;if(i===3){ui.sid=p.id;ui.sheet='plan';return draw()}act(['Marked as reached out','Waiting for a reply','Marked as replied','','Marked as caught up'][i],()=>{if(i===0)reached(p);if(i===1){p.wait=p.last;p.plan=null}if(i===2){p.wait=null;p.plan=null;p.log.unshift({d:0,t:'Replied'})}if(i===4)reached(p,'Caught up')})},
  hk:e=>{const k=who(e.id).hooks[e.i];act(k.done?'Back on the list':'Ticked off',()=>k.done=!k.done)},hkx:e=>act('Removed',()=>who(e.id).hooks.splice(e.i,1)),
  tg:e=>{const p=who(e.id),on=p.groups.includes(e.g);act(on?`Removed from ${e.g}`:`Added to ${e.g}`,()=>p.groups=on?p.groups.filter(g=>g!==e.g):[...p.groups,e.g])},
- oftx:e=>{const p=who(e.id);act('Reminders are back on',()=>{p.often=null;p.last=Math.max(p.last,-1);p.due=place(p.every||28,p)})},
+ oftx:e=>{const p=who(e.id);act('Reminders are back on',()=>{p.often=null;p.last=Math.max(p.last,-1);aim(p,p.every||28)})},
  group:e=>{ui.g=e.g;draw()},ik:e=>{ui.ik=e.g;draw()},selon:()=>{ui.sel=[];draw()},selx:()=>{ui.sel=null;draw()},pick:e=>{ui.sel=ui.sel.includes(e.id)?ui.sel.filter(i=>i!==e.id):[...ui.sel,e.id];draw()},
  sheet:e=>{if((e.k==='bulk'||e.k==='bulkg')&&!ui.sel.length)return;ui.sid=e.id||null;ui.sheet=e.k;pend='';draw()},close:()=>{ui.sheet=null;ui.stale=false;draw()},
  ngadd:()=>{const i=$('#ng'),n=i.value.trim();if(!n)return i.focus();const c=i.closest('fieldset').querySelector('.chips'),had=[...c.querySelectorAll('input')].find(x=>x.value.toLowerCase()===n.toLowerCase());if(had)had.checked=true;else c.insertAdjacentHTML('beforeend',`<label class="tog"><input type="checkbox" name="g" value="${esc(n)}" checked> ${esc(n)}</label>`);i.value='';i.focus();c.scrollIntoView({block:'nearest'})},
@@ -182,7 +187,7 @@ const A={
  gdel:()=>{const g=ui.g;ui.sheet=null;ui.g='';act(`${g} deleted. Everyone in it is still here`,()=>{S.groups=S.groups.filter(x=>x!==g);S.people.forEach(p=>p.groups=p.groups.filter(x=>x!==g));delete S.rem[g]})},
  idone:e=>{const i=S.ideas.find(i=>i.id===e.id);act(i.done?'Back in your ideas':'Nice one',()=>i.done=!i.done)},idel:e=>act('Idea removed',()=>S.ideas=S.ideas.filter(i=>i.id!==e.id)),
  quiet:e=>{const i=+e.i,q=S.set.quiet;if(!q.includes(i)&&q.length>5)return;act('Rest days updated',()=>S.set.quiet=q.includes(i)?q.filter(d=>d!==i):[...q,i])},
- low:()=>S.low?act('Back to normal',()=>{for(const id in S.low){const p=who(id);if(p&&p.due===S.low[id][1])p.due=S.low[id][0]}S.low=null}):act('Low energy week started',()=>{const o={};S.people.filter(p=>active(p)&&p.due<7).sort((a,b)=>a.due-b.due).forEach(p=>{const was=p.due;p.due=place(Math.max(was,0)+7,p);o[p.id]=[was,p.due]});S.low=o}),
+ low:()=>S.low?act('Back to normal',()=>{for(const id in S.low){const p=who(id);if(p&&p.nb){p.want=S.low[id][0];if(p.due>0)p.due=null}}S.people.forEach(p=>p.nb=null);S.low=null}):act('Low energy week started',()=>{const o={};S.people.filter(active).forEach(p=>{p.want??=p.due;if(p.due<7){o[p.id]=[p.want,7];p.want=Math.max(p.due,0)+7;p.due=null;p.pin=null}p.nb=7});S.low=o}),
  undo:()=>{if(undo){S=JSON.parse(undo);undo=null;toast='';save();if(undoP){Pro.replace(undoP);undoP=null}draw()}},
  newkey:async()=>{await Sync.start(Sync.make());note('Syncing is on. Save your key somewhere safe.')},
  copykey:async()=>{try{await navigator.clipboard.writeText(Sync.key);note('Key copied')}catch(e){note('Your key: '+Sync.key)}},
@@ -203,22 +208,22 @@ app.addEventListener('change',e=>{const t=e.target,v=t.value;
   if(t.id==='grp'){if(v===NEWG){ui.sid=null;ui.sheet='group'}else ui.g=v;draw()}
   if(t.id==='sort'){ui.sort=v;$('#list').innerHTML=list()}
   if(t.id==='every'){const p=who(t.dataset.id);if(v==='c'){ui.sheet='custom';ui.sid=p.id;return draw()}act('Rhythm updated',()=>setEvery(p,+v))}
-  if(t.id==='pday')act('Best day saved',()=>{const p=who(t.dataset.id);p.pday=v===''?null:+v;if(p.pday!=null&&p.due>0)p.due=place(p.due,p)});
+  if(t.id==='pday')act('Best day saved',()=>{const p=who(t.dataset.id);p.pday=v===''?null:+v;if(active(p)&&p.due>0)p.due=null});
   if(t.id==='close')act(t.checked?'Marked as a close friend':'No longer marked as close',()=>who(t.dataset.id).close=t.checked);
   if(t.id==='nud')act('Saved',()=>who(t.dataset.id).quietly=!t.checked);
-  if(t.id==='restore'&&t.files[0])t.files[0].text().then(x=>{const old=JSON.stringify(S);const r=Store.restore(x);S=r.S;save();undoP=null;if(r.P){undoP=JSON.parse(JSON.stringify(Pro.state()));Pro.replace(r.P)}undo_=old;snap('Copy restored');draw()}).catch(()=>note('That file isn’t a copy from this app.'));
+  if(t.id==='restore'&&t.files[0])t.files[0].text().then(x=>{const old=JSON.stringify(S);const r=Store.restore(x);S=r.S;tidy();save();undoP=null;if(r.P){undoP=JSON.parse(JSON.stringify(Pro.state()));Pro.replace(r.P)}undo_=old;snap('Copy restored');draw()}).catch(()=>note('That file isn’t a copy from this app.'));
   if(t.id==='warn'&&+v>0){S.set.warn=+v;save();draw()}if(t.id==='nudge'){S.set.nudge=+v;save()}
   if(t.id==='photo'&&t.files[0]){const id=t.dataset.id;shrink(t.files[0],300,300,x=>act('Photo added',()=>who(id).photo=x))}
   if(t.id==='pphoto'&&t.files[0])shrink(t.files[0],300,300,x=>{if(!$('#ppic'))return;pend=x;$('#ppic').innerHTML=ph({name:'Chosen photo',photo:x});$('#plab').textContent='Change photo';$('#pmsg').textContent=''},()=>{if($('#pmsg'))$('#pmsg').textContent='That photo couldn’t be opened. Try a JPEG or PNG.'});
   if(t.id==='sphoto'&&t.files[0]){const c=ckey(who(ui.sid||ui.id).city);shrink(t.files[0],150,184,x=>{ui.sheet=null;act('Stamp changed',()=>S.stamps[c]=x)})}});
-function setEvery(p,n){p.every=n;if(n&&!paused(p))p.due=place(Math.max(0,p.last+n),p)}
+function setEvery(p,n){p.every=n;if(n&&!paused(p))aim(p,Math.max(0,p.last+n),0)}
 app.addEventListener('submit',e=>{if(ui.pg==='pro')return;e.preventDefault();const k=e.target.dataset.k,d=new FormData(e.target),v=n=>(d.get(n)||'').toString().trim(),p=who(ui.sid||ui.id);ui.sheet=null;
   const go={
-   snooze:()=>v('d')&&act(`${p.name} moved to ${fmt(num(v('d')),'short')}`,()=>p.due=num(v('d'))),
-   add:()=>{const n=v('n').split('\n').map(s=>s.trim()).filter(Boolean);if(!n.length)return;act(n.length>1?`${n.length} friends added`:`${n[0]} added`,()=>{const gs=[...new Set([...d.getAll('g'),v('ng')].map(addGroup))].filter(Boolean);n.forEach((m,i)=>{const ev=+v('every');S.people.push({id:uid(),name:m,city:v('c'),groups:gs,...(n.length===1&&pend?{photo:pend}:{}),every:ev,last:0,due:ev?place(Math.max(1,Math.round(ev*(i+1)/n.length))):0,hooks:[],log:[{d:0,t:'Added'}]})})})},
+   snooze:()=>v('d')&&act(`${p.name} moved to ${fmt(num(v('d')),'short')}`,()=>pinTo(p,num(v('d')))),
+   add:()=>{const n=v('n').split('\n').map(s=>s.trim()).filter(Boolean);if(!n.length)return;act(n.length>1?`${n.length} friends added`:`${n[0]} added`,()=>{const gs=[...new Set([...d.getAll('g'),v('ng')].map(addGroup))].filter(Boolean);n.forEach((m,i)=>{const ev=+v('every');S.people.push({id:uid(),name:m,city:v('c'),groups:gs,...(n.length===1&&pend?{photo:pend}:{}),every:ev,last:0,due:ev?null:0,want:ev?Math.max(1,Math.round(ev*(i+1)/n.length)):0,hooks:[],log:[{d:0,t:'Added'}]})})})},
    edit:()=>v('n')&&act('Saved',()=>{p.name=v('n');p.city=v('c');p.bday=v('b')?v('b').slice(5):'';p.groups=[...new Set([...d.getAll('g'),v('ng')].map(addGroup))].filter(Boolean);if(pend)p.photo=pend}),
    hook:()=>v('t')&&act('Saved',()=>p.hooks.unshift({t:v('t'),s:v('s'),d:v('w')===''?null:v('w')==='d'?(v('d')?num(v('d')):null):+v('w'),done:false})),
-   often:()=>v('d')&&act(`Paused until ${fmt(num(v('d')))}`,()=>{p.often=num(v('d'));p.due=p.often+(p.every||28)}),
+   often:()=>v('d')&&act(`Paused until ${fmt(num(v('d')))}`,()=>{p.often=num(v('d'));aim(p,p.often+(p.every||28))}),
    custom:()=>+v('n')>0&&act('Rhythm updated',()=>setEvery(p,Math.round(+v('n')))),
    plan:()=>v('d')&&act('Plan saved',()=>{p.plan=num(v('d'));p.wait=null;p.log.unshift({d:0,t:'Made a plan'})}),
    group:()=>{const g=v('n');if(!g)return;if(S.groups.some(x=>x.toLowerCase()===g.toLowerCase()))return note(`You already have a group called ${g}.`);act(`${g} added`,()=>{S.groups.push(g);ui.g=g;const m=d.getAll('m');S.people.forEach(p=>{if(m.includes(p.id))p.groups=[...p.groups,g]})})},
@@ -234,11 +239,11 @@ app.addEventListener('submit',e=>{if(ui.pg==='pro')return;e.preventDefault();con
   go&&go();draw()});
 addEventListener('resize',()=>{if((innerWidth>=820)!==(ui.pg==='pro'?Pro.wide():wide))draw();else fitNames()});
 // The rest of the app calls this when another device changed something, or a new day began
-function refresh(){S=Store.state();undo=null;Pro.refresh();if(ui.pg==='pro')return;if(!who(ui.id))ui.id=null;if(ui.sel)ui.sel=ui.sel.filter(who);if($('#sp')||ui.sheet)ui.stale=true;else if(grid.busy())grid.stale=true;else draw()}
+function refresh(){S=Store.state();tidy(1);save(true);undo=null;Pro.refresh();if(ui.pg==='pro')return;if(!who(ui.id))ui.id=null;if(ui.sel)ui.sel=ui.sel.filter(who);if($('#sp')||ui.sheet)ui.stale=true;else if(grid.busy())grid.stale=true;else draw()}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)return;if(Store.roll())refresh();Sync.run()});
 setInterval(()=>{if(Store.roll())refresh()},60000);
 addEventListener('online',()=>Sync.run());
-(async()=>{await Store.open();S=Store.state();Pro.init({DAY,num,iso,f,fmt,span,uid,ls,shrink,fitNames,on:()=>ui.pg==='pro'});await Promise.race([document.fonts.load('58px Shrikhand'),new Promise(r=>setTimeout(r,800))]).catch(()=>{});
+(async()=>{await Store.open();S=Store.state();tidy(1);save(true);Pro.init({DAY,num,iso,f,fmt,span,uid,ls,shrink,fitNames,on:()=>ui.pg==='pro'});await Promise.race([document.fonts.load('58px Shrikhand'),new Promise(r=>setTimeout(r,800))]).catch(()=>{});
   draw();splash(app);Sync.onchange=refresh;Sync.onstatus=()=>{const e=$('#sync');if(e)e.textContent=Sync.status()};await Sync.boot();
   if('serviceWorker'in navigator&&isSecureContext)navigator.serviceWorker.register('sw.js').catch(()=>{})})();
 }

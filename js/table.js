@@ -29,7 +29,7 @@ function Grid(c){
     if(k.type==='date'){if(!v)return;v=c.num(v);if(!(v<=k.max&&(k.min==null||v>=k.min)))return}
     if(k.read){v=k.read(v);if(v===undefined)return}
     if(k.need&&!v)return;if(String(v)===String(k.get(p)??''))return;
-    c.edit(`${p.name}: ${k.l.toLowerCase()} changed`,()=>k.set(p,v));show(p.id,t)});
+    c.edit(`${p.name}: ${k.l.toLowerCase()} changed`,()=>k.set(p,v));show(p.id,t);app.querySelectorAll('.tb tbody tr .tpic,.cmp .tpic').forEach(e=>e.dataset.id!==p.id&&show(e.dataset.id,t))});
   app.addEventListener('focusout',e=>{const t=e.target;if(c.on()&&t.dataset?.tp&&t.isConnected)setTimeout(()=>{show(t.dataset.tp,document.activeElement);if(g.stale&&!g.busy()){g.stale=false;c.redraw()}})});
   app.addEventListener('keydown',e=>{const t=e.target;if(e.key!=='Enter'||!c.on()||!t.dataset.tp||t.tagName!=='INPUT')return;e.preventDefault();const a=[...app.querySelectorAll(`[data-ti="${t.dataset.ti}"]`)],n=a[a.indexOf(t)+1];n?n.focus():t.blur()});
   app.addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(!b||!c.on())return;const d=b.dataset;
